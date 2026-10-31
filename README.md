@@ -645,30 +645,8 @@ AI features may send selected repository context to Google's hosted AI service. 
 
 ---
 
-<h2 align="center">✦ THE TEAM</h2>
 
-<div align="center">
 
-<table>
-<tr>
-<td align="center" width="33%">
-<h3>ADITYA CHAUDHARI</h3>
-<img src="https://img.shields.io/badge/DATABASE-AND_DATA_MODELING-A78BFA?style=flat-square&labelColor=14151B"/>
-</td>
-<td align="center" width="33%">
-<h3>DEVDATTA RANE</h3>
-<img src="https://img.shields.io/badge/BACKEND-ANALYSIS_ENGINE-60A5FA?style=flat-square&labelColor=14151B"/>
-</td>
-<td align="center" width="33%">
-<h3>LAKSH</h3>
-<img src="https://img.shields.io/badge/FRONTEND-UI_UX-67E8F9?style=flat-square&labelColor=14151B"/>
-</td>
-</tr>
-</table>
-
-</div>
-
----
 
 <h2 align="center">✦ CONTRIBUTING</h2>
 
