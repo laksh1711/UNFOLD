@@ -105,7 +105,7 @@ export function UploadPage() {
         <div className="mb-10 flex items-center gap-3">
           <Waypoints className="text-[#A78BFA]" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">CodeMap</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Unfold</h1>
             <p className="text-sm text-[#9294A3]">Understand Any Codebase.</p>
           </div>
         </div>

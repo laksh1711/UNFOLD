@@ -57,7 +57,7 @@ export function TopNav({ repoId }: { repoId: string }) {
           <span className="hidden sm:inline">Repositories</span>
         </NavLink>
         <button
-          aria-label="Open CodeMap AI chat"
+          aria-label="Open Unfold AI chat"
           title="Chat"
           onClick={() => setChatOpen(true)}
           className="flex items-center gap-1 rounded-md bg-[#A78BFA]/15 px-2 py-1.5 text-[13px] text-[#A78BFA]"

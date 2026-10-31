@@ -29,5 +29,5 @@ export default function App() {
 }
 
 function LoadingView() {
-  return <div className="grid h-full min-h-40 place-items-center text-[12px] text-[#9294A3]">Loading CodeMap…</div>;
+  return <div className="grid h-full min-h-40 place-items-center text-[12px] text-[#9294A3]">Loading Unfold…</div>;
 }

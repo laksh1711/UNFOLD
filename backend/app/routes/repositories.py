@@ -77,7 +77,7 @@ async def load_sample(background_tasks: BackgroundTasks):
     repo_id = new_id()
     extract_dir = settings.storage_dir / repo_id / "extracted"
     extract_sample(settings.sample_dir, extract_dir)
-    repo = create_repository(name="HelixBoard", extract_dir=extract_dir, owner="codemap-demo", repo_id=repo_id)
+    repo = create_repository(name="HelixBoard", extract_dir=extract_dir, owner="unfold-demo", repo_id=repo_id)
     background_tasks.add_task(run_analysis, repo["id"])
     public = store.public(repo["id"])
     public["stage_label"] = STAGE_LABELS.get(public.get("stage") or "")

@@ -94,7 +94,7 @@ export function ChatDrawer({ repoId }: { repoId: string }) {
     <aside className="fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-[420px] flex-col border-l border-[#292A35] bg-[#101116] md:static md:z-auto md:h-full md:w-[420px] md:shrink-0">
       <header className="flex items-center justify-between border-b border-[#292A35] px-3 py-3">
         <div>
-          <div className="text-[13px] font-medium">CodeMap AI</div>
+          <div className="text-[13px] font-medium">Unfold AI</div>
           <div className="text-[11px] text-[#666978]">Repository-aware Gemma assistant</div>
         </div>
         <div className="flex gap-2">

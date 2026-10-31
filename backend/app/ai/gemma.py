@@ -12,7 +12,7 @@ def client():
         raise HTTPException(
             503,
             "Gemma is not configured. Set GEMINI_API_KEY in backend/.env. "
-            "CodeMap uses Google's hosted Gemma API; it does not run the model locally.",
+            "Unfold uses Google's hosted Gemma API; it does not run the model locally.",
         )
     from google import genai
 

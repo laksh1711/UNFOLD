@@ -109,7 +109,7 @@ def import_github_repository(repository_id: str, owner: str, repository: str) ->
                 repository_id,
                 status="failed",
                 stage="failed",
-                error="No supported files were found. CodeMap supports Python, JavaScript, TypeScript, JSON, CSS/SCSS, HTML, and Markdown.",
+                error="No supported files were found. Unfold supports Python, JavaScript, TypeScript, JSON, CSS/SCSS, HTML, and Markdown.",
             )
             shutil.rmtree(extract_dir.parent, ignore_errors=True)
             return
@@ -139,7 +139,7 @@ def _download_archive(owner: str, repository: str, destination) -> None:
         url,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "CodeMap-Repository-Analyzer",
+            "User-Agent": "Unfold-Repository-Analyzer",
         },
     )
     opener = urllib.request.build_opener(_GitHubRedirectHandler())

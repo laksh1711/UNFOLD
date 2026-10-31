@@ -1,6 +1,6 @@
 # HelixBoard
 
-Sample full-stack task board used by CodeMap for architecture demos.
+Sample full-stack task board used by Unfold for architecture demos.
 
 HelixBoard lets a user log in, load a dashboard, and manage tasks. Authentication is token-based. Tasks are stored through a thin in-memory database layer.
 

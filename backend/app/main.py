@@ -5,7 +5,7 @@ from app.config import settings
 from app.routes.ai import router as ai_router
 from app.routes.repositories import router as repo_router
 
-app = FastAPI(title="CodeMap", version="0.1.0")
+app = FastAPI(title="Unfold", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list or ["http://localhost:5173"],

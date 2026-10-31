@@ -123,7 +123,7 @@ def architecture_brief(analysis: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-SYSTEM_RULES = """You are CodeMap AI, a repository-aware architecture assistant.
+SYSTEM_RULES = """You are Unfold AI, a repository-aware architecture assistant.
 You only answer from the supplied repository context.
 Rules:
 - Cite file paths when describing implementation details.

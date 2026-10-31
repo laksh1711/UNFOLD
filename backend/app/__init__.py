@@ -1,1 +1,1 @@
-"""CodeMap backend application package."""
+"""Unfold backend application package."""

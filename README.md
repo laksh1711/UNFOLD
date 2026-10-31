@@ -1,6 +1,6 @@
-# CodeMap
+# Unfold
 
-CodeMap turns a source repository into an interactive architecture map. Upload a ZIP archive to inspect its file tree, statically detected imports, likely entry points, module overview, and repository-specific learning roadmap. Ask hosted Gemma questions about the repository when an API key is configured.
+Unfold turns a source repository into an interactive architecture map. Upload a ZIP archive or import a public GitHub repository to inspect its file tree, statically detected imports, likely entry points, module overview, and repository-specific learning roadmap. Ask hosted Gemma questions about the repository when an API key is configured.
 
 ## Features
 
@@ -22,7 +22,7 @@ FastAPI ─ ZIP extraction ─ Scanner ─ Python/JS analysis ─ Graph builder
    └─ Relevant, secret-filtered context ─ Google hosted Gemma API (optional)
 ```
 
-Static analysis determines file metadata and import relationships. AI explanations are generated from selected repository context; they do not establish runtime execution order. When AI is used, relevant repository snippets and metadata are sent to Google's hosted Gemma API. CodeMap does not run Gemma locally.
+Static analysis determines file metadata and import relationships. AI explanations are generated from selected repository context; they do not establish runtime execution order. When AI is used, relevant repository snippets and metadata are sent to Google's hosted Gemma API. Unfold does not run Gemma locally.
 
 ## Requirements
 
@@ -105,7 +105,7 @@ cd backend && .venv/bin/python -m compileall -q app
 
 ## Contributing
 
-Keep static facts distinct from AI-generated interpretation, avoid fabricated graph edges, and preserve the graph-first dark interface. Please include focused validation for analyzer, upload, or UI behavior changes.
+Keep static facts distinct from AI-generated interpretation, avoid fabricated graph edges, and preserve Unfold's graph-first dark interface. Please include focused validation for analyzer, upload, or UI behavior changes.
 
 ## License
 
