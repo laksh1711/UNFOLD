@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemma_model: str = "gemma-4-26b-a4b-it"
+    gemma_request_timeout_seconds: int = 60
     max_upload_mb: int = 200
     max_files: int = 15000
     max_file_size_mb: int = 20

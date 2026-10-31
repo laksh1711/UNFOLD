@@ -47,11 +47,15 @@ export function ChatDrawer({ repoId }: { repoId: string }) {
     setError("");
     let assistant = "";
     setConversation(repoId, [...next, { role: "assistant", content: "" }]);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 75_000);
+    let completed = false;
     try {
       const response = await fetch(apiUrl(`/api/repositories/${repoId}/chat`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, selected_file_id: selectedFileId, history }),
+        signal: controller.signal,
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { detail?: string } | null;
@@ -61,28 +65,46 @@ export function ChatDrawer({ repoId }: { repoId: string }) {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      const handleEvent = (frame: string) => {
+        const data = frame
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (!data) return;
+        const payload = JSON.parse(data) as { text?: string; error?: string; done?: boolean };
+        if (payload.error) throw new Error(payload.error);
+        if (payload.done) completed = true;
+        if (payload.text) {
+          assistant += payload.text;
+          setConversation(repoId, [...next, { role: "assistant", content: assistant }]);
+        }
+      };
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const chunks = buffer.split("\n\n");
-        buffer = chunks.pop() || "";
-        for (const chunk of chunks) {
-          const line = chunk.replace(/^data:\s*/, "");
-          if (!line) continue;
-          const payload = JSON.parse(line) as { text?: string; error?: string };
-          if (payload.error) throw new Error(payload.error);
-          if (payload.text) {
-            assistant += payload.text;
-            setConversation(repoId, [...next, { role: "assistant", content: assistant }]);
-          }
+        if (done) {
+          buffer += decoder.decode();
+          if (buffer.trim()) handleEvent(buffer);
+          break;
         }
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split(/\r?\n\r?\n/);
+        buffer = chunks.pop() || "";
+        for (const chunk of chunks) handleEvent(chunk);
       }
+      if (!completed) throw new Error("Gemma ended the response before completing it. Please try again.");
       if (!assistant) throw new Error("Gemma returned an empty response.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Chat failed");
+      setError(
+        controller.signal.aborted
+          ? "Gemma took too long to respond. Please try again."
+          : err instanceof Error
+            ? err.message
+            : "Chat failed",
+      );
       setConversation(repoId, next);
     } finally {
+      window.clearTimeout(timeoutId);
       setBusy(false);
       endRef.current?.scrollIntoView({ behavior: "smooth" });
     }
@@ -154,7 +176,7 @@ export function ChatDrawer({ repoId }: { repoId: string }) {
                     },
                   }}
                 >
-                  {message.content || (busy ? "…" : "")}
+                  {message.content || (busy ? "Gemma is preparing a repository-aware answer…" : "")}
                 </Markdown>
               </div>
             </div>

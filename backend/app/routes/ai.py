@@ -7,10 +7,9 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.ai.context import SYSTEM_RULES, architecture_brief, retrieve_context
-from app.ai.gemma import generate, stream_generate
+from app.ai.gemma import generate, stream_error_message, stream_generate
 from app.config import settings
 from app.models.schemas import ChatRequest, FileSummaryRequest
-from app.services.analysis_service import get_analysis
 from app.services.repository_files import read_repository_text
 from app.store import store
 
@@ -99,6 +98,7 @@ async def chat(repository_id: str, payload: ChatRequest):
 
     def event_stream():
         full = []
+        yield f"data: {json.dumps({'status': 'started'})}\n\n"
         try:
             for chunk in stream_generate(prompt):
                 full.append(chunk)
@@ -111,6 +111,8 @@ async def chat(repository_id: str, payload: ChatRequest):
             yield f"data: {json.dumps({'done': True, 'model': settings.gemma_model})}\n\n"
         except HTTPException as exc:
             yield f"data: {json.dumps({'error': exc.detail})}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'error': stream_error_message(exc)})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
