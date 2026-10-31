@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 50
     max_files: int = 5000
     max_file_size_mb: int = 2
+    max_extracted_mb: int = 500
     cors_origins: str = "http://localhost:5173"
     host: str = "127.0.0.1"
     port: int = 8000
@@ -31,6 +32,10 @@ class Settings(BaseSettings):
     @property
     def max_file_bytes(self) -> int:
         return self.max_file_size_mb * 1024 * 1024
+
+    @property
+    def max_extracted_bytes(self) -> int:
+        return self.max_extracted_mb * 1024 * 1024
 
     @property
     def cors_origin_list(self) -> list[str]:

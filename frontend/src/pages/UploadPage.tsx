@@ -1,12 +1,13 @@
 import { motion } from "framer-motion";
-import { Upload, Waypoints } from "lucide-react";
+import { GitBranch, Upload, Waypoints } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../services/api";
 import type { Repository } from "../types";
 
 const STAGES = [
-  { stage: "uploaded", label: "Repository uploaded and extracted" },
+  { stage: "fetching", label: "Fetching GitHub repository" },
+  { stage: "extracting", label: "Extracting repository files" },
   { stage: "scanning", label: "Scanning directory structure" },
   { stage: "detecting_imports", label: "Detecting imports and dependencies" },
   { stage: "identifying_entry_points", label: "Identifying entry points" },
@@ -18,6 +19,8 @@ export function UploadPage() {
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
+  const [githubUrl, setGithubUrl] = useState("");
+  const [importingGithub, setImportingGithub] = useState(false);
   const [active, setActive] = useState<Repository | null>(null);
   const [recent, setRecent] = useState<Repository[]>([]);
   const [recentError, setRecentError] = useState("");
@@ -82,6 +85,20 @@ export function UploadPage() {
     }
   }
 
+  async function importGithub(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setImportingGithub(true);
+    try {
+      const repo = await api.importGithub(githubUrl);
+      setActive(repo);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not import this GitHub repository.");
+    } finally {
+      setImportingGithub(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#090A0D] px-6 py-10">
       <div className="mx-auto max-w-3xl">
@@ -126,6 +143,33 @@ export function UploadPage() {
           <button onClick={sample} className="ml-3 text-sm text-[#67E8F9]">
             Load HelixBoard sample
           </button>
+          <div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-wider text-[#666978]">
+            <span className="h-px flex-1 bg-[#292A35]" />
+            or import from GitHub
+            <span className="h-px flex-1 bg-[#292A35]" />
+          </div>
+          <form onSubmit={importGithub} className="mx-auto flex max-w-xl flex-col gap-2 sm:flex-row">
+            <label className="relative min-w-0 flex-1">
+              <GitBranch size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#666978]" />
+              <input
+                type="url"
+                required
+                value={githubUrl}
+                onChange={(event) => setGithubUrl(event.target.value)}
+                placeholder="https://github.com/owner/repository"
+                aria-label="GitHub repository URL"
+                className="w-full rounded-md border border-[#292A35] bg-[#090A0D] py-2 pl-9 pr-3 font-mono text-[12px] outline-none placeholder:text-[#666978] focus:border-[#A78BFA]"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={importingGithub}
+              className="rounded-md border border-[#A78BFA55] bg-[#A78BFA]/15 px-4 py-2 text-[12px] text-[#C4B5FD] hover:bg-[#A78BFA]/25 disabled:cursor-wait disabled:opacity-60"
+            >
+              {importingGithub ? "Fetching…" : "Analyze Repository"}
+            </button>
+          </form>
+          <p className="mt-2 text-[10px] text-[#666978]">Public GitHub repositories · max 50 MB archive</p>
           {progress !== null && !active ? <p className="mt-3 font-mono text-xs text-[#9294A3]">Uploading {progress}%</p> : null}
           {error ? <p className="mt-3 text-sm text-[#FB7185]">{error}</p> : null}
         </motion.div>

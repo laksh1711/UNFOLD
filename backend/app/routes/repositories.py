@@ -6,8 +6,9 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 
 from app.config import settings
-from app.models.schemas import ImpactRequest
+from app.models.schemas import GitHubImportRequest, ImpactRequest
 from app.services.analysis_service import create_repository, get_analysis, run_analysis
+from app.services.github_service import import_github_repository, parse_github_url
 from app.services.zip_service import extract_sample, extract_zip
 from app.store import store
 from app.utils.ids import new_id
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/api/repositories", tags=["repositories"])
 
 STAGE_LABELS = {
     "uploaded": "Waiting to analyze",
+    "fetching": "Fetching GitHub repository",
     "extracting": "Extracting files",
     "scanning": "Scanning directory structure",
     "detecting_imports": "Detecting imports and dependencies",
@@ -46,6 +48,27 @@ async def upload_repository(
     background_tasks.add_task(run_analysis, repo["id"])
     public = store.public(repo["id"])
     public["stage_label"] = STAGE_LABELS.get(public.get("stage") or "", public.get("stage"))
+    return public
+
+
+@router.post("/import-github")
+async def import_from_github(
+    payload: GitHubImportRequest,
+    background_tasks: BackgroundTasks,
+):
+    owner, repository = parse_github_url(payload.url)
+    repo_id = new_id()
+    extract_dir = settings.storage_dir / repo_id / "extracted"
+    repo = create_repository(
+        name=repository,
+        owner=owner,
+        extract_dir=extract_dir,
+        repo_id=repo_id,
+    )
+    store.update(repo_id, status="analyzing", stage="fetching")
+    background_tasks.add_task(import_github_repository, repo_id, owner, repository)
+    public = store.public(repo_id)
+    public["stage_label"] = STAGE_LABELS["fetching"]
     return public
 
 
@@ -94,6 +117,8 @@ async def reanalyze(repository_id: str, background_tasks: BackgroundTasks):
     repo = store.get(repository_id)
     if not repo:
         raise HTTPException(404, "Repository not found.")
+    if not Path(repo["extract_dir"]).is_dir():
+        raise HTTPException(409, "Repository source files are unavailable. Import or upload the repository again.")
     store.update(repository_id, status="analyzing", stage="scanning", error=None)
     background_tasks.add_task(run_analysis, repository_id)
     return store.public(repository_id)

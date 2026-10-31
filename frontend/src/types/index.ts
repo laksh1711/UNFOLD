@@ -1,5 +1,6 @@
 export type AnalysisStage =
   | "uploaded"
+  | "fetching"
   | "extracting"
   | "scanning"
   | "detecting_imports"

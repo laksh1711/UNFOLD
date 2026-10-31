@@ -47,6 +47,14 @@ export const api = {
     });
   },
   loadSample: () => json<Repository>(fetch("/api/repositories/sample", { method: "POST" })),
+  importGithub: (url: string) =>
+    json<Repository>(
+      fetch("/api/repositories/import-github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      }),
+    ),
   analysis: (id: string) => json<AnalysisOverview>(fetch(`/api/repositories/${id}/analysis`)),
   graph: (id: string, mode: "files" | "overview" = "files") =>
     json<GraphPayload>(fetch(`/api/repositories/${id}/graph?mode=${mode}`)),

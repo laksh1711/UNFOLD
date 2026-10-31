@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 AnalysisStage = Literal[
     "uploaded",
+    "fetching",
     "extracting",
     "scanning",
     "detecting_imports",
@@ -33,3 +34,7 @@ class ImpactRequest(BaseModel):
 
 class FileSummaryRequest(BaseModel):
     file_id: str | None = None
+
+
+class GitHubImportRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=500)

@@ -31,6 +31,7 @@ def extract_zip(upload: UploadFile, dest: Path) -> int:
 
     if size == 0:
         tmp_zip.unlink(missing_ok=True)
+        shutil.rmtree(dest, ignore_errors=True)
         raise HTTPException(400, "Empty upload.")
 
     try:
@@ -39,8 +40,9 @@ def extract_zip(upload: UploadFile, dest: Path) -> int:
                 raise HTTPException(400, "Corrupted ZIP archive.")
             names = archive.namelist()
             if len(names) > settings.max_files * 2:
-                raise HTTPException(400, "Archive contains too many entries.")
+                raise HTTPException(413, "Archive contains too many entries.")
             extracted = 0
+            extracted_bytes = 0
             for info in archive.infolist():
                 if info.is_dir():
                     continue
@@ -50,25 +52,38 @@ def extract_zip(upload: UploadFile, dest: Path) -> int:
                 if Path(name).suffix.lower() in SKIP_EXTRACT_EXTS:
                     continue
                 target = _safe_join(dest, name)
+                if extracted >= settings.max_files:
+                    raise HTTPException(413, f"Archive exceeds the {settings.max_files} file limit.")
                 if info.file_size > settings.max_file_bytes:
                     continue
+                if extracted_bytes + info.file_size > settings.max_extracted_bytes:
+                    raise HTTPException(
+                        413,
+                        f"Extracted repository exceeds the {settings.max_extracted_mb} MB size limit.",
+                    )
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(info) as src, target.open("wb") as out:
                     copied = 0
+                    oversized = False
                     while True:
                         chunk = src.read(1024 * 256)
                         if not chunk:
                             break
                         copied += len(chunk)
                         if copied > settings.max_file_bytes:
-                            out.close()
-                            target.unlink(missing_ok=True)
+                            oversized = True
                             break
+                        if extracted_bytes + copied > settings.max_extracted_bytes:
+                            raise HTTPException(
+                                413,
+                                f"Extracted repository exceeds the {settings.max_extracted_mb} MB size limit.",
+                            )
                         out.write(chunk)
-                    else:
-                        extracted += 1
-                if extracted > settings.max_files:
-                    break
+                if oversized:
+                    target.unlink(missing_ok=True)
+                    continue
+                extracted += 1
+                extracted_bytes += copied
     except HTTPException:
         shutil.rmtree(dest, ignore_errors=True)
         raise

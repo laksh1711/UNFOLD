@@ -4,7 +4,7 @@ CodeMap turns a source repository into an interactive architecture map. Upload a
 
 ## Features
 
-- ZIP upload with configurable size limits and a bundled HelixBoard demo.
+- ZIP upload and public GitHub repository import with configurable archive, file, and extraction limits; includes a bundled HelixBoard demo.
 - Python AST analysis and JavaScript/TypeScript import discovery.
 - File-level dependency graph and directory-level overview.
 - Search, category filters, node details, impact analysis, and read-only source explorer.
@@ -66,6 +66,7 @@ Backend settings are read from environment variables or `backend/.env`:
 | `MAX_UPLOAD_MB` | `50` | Maximum compressed ZIP upload |
 | `MAX_FILES` | `5000` | Maximum analyzed repository files |
 | `MAX_FILE_SIZE_MB` | `2` | Maximum individual extracted file size |
+| `MAX_EXTRACTED_MB` | `500` | Maximum total extracted archive size |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed browser origins |
 | `HOST` / `PORT` | `127.0.0.1` / `8000` | Backend bind address |
 
@@ -76,6 +77,7 @@ Uploaded repositories and in-memory analysis state are session-local and tempora
 - Python imports, symbols, classes, inheritance, and `__main__` guards are parsed with Python's AST.
 - JavaScript and TypeScript import/re-export, CommonJS `require`, and literal dynamic imports are discovered with lightweight static parsing. This is not a full language parser.
 - Relative imports that resolve to an included repository file become graph edges. External and unresolved dependencies are reported separately.
+- GitHub import currently supports public HTTPS repository URLs only. The backend downloads GitHub's archive and sends it through the same safe ZIP extraction, scanner, analyzer, and graph-building pipeline used for ZIP uploads. Private repositories are not supported.
 - Supported repository files include Python, JavaScript/TypeScript, JSON, CSS/SCSS, HTML, and Markdown. Dependency analysis focuses on Python, JavaScript, and TypeScript.
 - Line counts include non-blank physical lines; comment lines count.
 - Runtime call order, reflection, generated code, and dynamic module resolution cannot be proven from these static relationships.
@@ -86,6 +88,7 @@ Uploaded repositories and in-memory analysis state are session-local and tempora
 The API is served under `/api`. Interactive API documentation is available at `/docs` while the backend is running. Main routes include:
 
 - `POST /api/repositories/upload` and `POST /api/repositories/sample`
+- `POST /api/repositories/import-github` with `{"url":"https://github.com/owner/repository"}`
 - `GET /api/repositories` and `DELETE /api/repositories/{repository_id}`
 - `GET /api/repositories/{repository_id}/analysis`
 - `GET /api/repositories/{repository_id}/graph?mode=files|overview`
