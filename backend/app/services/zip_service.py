@@ -6,56 +6,55 @@ from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
 
+from app.analyzers.scanner import is_text_file, should_ignore_dir, should_ignore_file
 from app.config import settings
-
-
-SKIP_EXTRACT_EXTS = {".exe", ".dll", ".so", ".dylib", ".bin"}
+from app.utils.filesystem import remove_tree
+from app.utils.secrets import is_secret_file
 
 
 def extract_zip(upload: UploadFile, dest: Path) -> int:
     dest.mkdir(parents=True, exist_ok=True)
-    tmp_zip = dest.parent / f"{dest.name}.zip"
     size = 0
-    with tmp_zip.open("wb") as handle:
-        while True:
-            chunk = upload.file.read(1024 * 1024)
-            if not chunk:
-                break
+    try:
+        upload.file.seek(0)
+        while chunk := upload.file.read(1024 * 1024):
             size += len(chunk)
             if size > settings.max_upload_bytes:
-                handle.close()
-                tmp_zip.unlink(missing_ok=True)
-                shutil.rmtree(dest, ignore_errors=True)
-                raise HTTPException(413, f"Upload exceeds {settings.max_upload_mb} MB limit.")
-            handle.write(chunk)
+                raise HTTPException(413, f"Upload exceeds the {settings.max_upload_mb} MB limit.")
+        if size == 0:
+            raise HTTPException(400, "Empty upload.")
 
-    if size == 0:
-        tmp_zip.unlink(missing_ok=True)
-        shutil.rmtree(dest, ignore_errors=True)
-        raise HTTPException(400, "Empty upload.")
-
-    try:
-        with zipfile.ZipFile(tmp_zip) as archive:
-            if archive.testzip() is not None:
-                raise HTTPException(400, "Corrupted ZIP archive.")
-            names = archive.namelist()
-            if len(names) > settings.max_files * 2:
+        upload.file.seek(0)
+        with zipfile.ZipFile(upload.file) as archive:
+            entries = archive.infolist()
+            if len(entries) > settings.max_archive_entries:
                 raise HTTPException(413, "Archive contains too many entries.")
-            extracted = 0
+            extracted_files = 0
             extracted_bytes = 0
-            for info in archive.infolist():
+            archive_has_files = False
+            for info in entries:
+                name = info.filename.replace("\\", "/")
+                target = _safe_join(dest, name)
                 if info.is_dir():
                     continue
-                name = info.filename.replace("\\", "/")
-                if name.startswith("__MACOSX/") or name.endswith("/.DS_Store"):
+                relative_path = Path(name)
+                if name.startswith("__MACOSX/") or any(should_ignore_dir(part) for part in relative_path.parts[:-1]):
                     continue
-                if Path(name).suffix.lower() in SKIP_EXTRACT_EXTS:
+                if relative_path.name.lower() != ".ds_store":
+                    archive_has_files = True
+                if (
+                    should_ignore_file(relative_path)
+                    or not is_text_file(relative_path)
+                    or is_secret_file(relative_path)
+                ):
                     continue
-                target = _safe_join(dest, name)
-                if extracted >= settings.max_files:
-                    raise HTTPException(413, f"Archive exceeds the {settings.max_files} file limit.")
                 if info.file_size > settings.max_file_bytes:
-                    continue
+                    raise HTTPException(
+                        413,
+                        f"Source file {name} exceeds the {settings.max_file_size_mb} MB per-file limit.",
+                    )
+                if extracted_files >= settings.max_files:
+                    raise HTTPException(413, f"Archive exceeds the {settings.max_files} file limit.")
                 if extracted_bytes + info.file_size > settings.max_extracted_bytes:
                     raise HTTPException(
                         413,
@@ -64,14 +63,20 @@ def extract_zip(upload: UploadFile, dest: Path) -> int:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(info) as src, target.open("wb") as out:
                     copied = 0
-                    oversized = False
+                    binary = False
                     while True:
                         chunk = src.read(1024 * 256)
                         if not chunk:
                             break
                         copied += len(chunk)
                         if copied > settings.max_file_bytes:
-                            oversized = True
+                            target.unlink(missing_ok=True)
+                            raise HTTPException(
+                                413,
+                                f"Source file {name} exceeds the {settings.max_file_size_mb} MB per-file limit.",
+                            )
+                        if b"\0" in chunk:
+                            binary = True
                             break
                         if extracted_bytes + copied > settings.max_extracted_bytes:
                             raise HTTPException(
@@ -79,33 +84,44 @@ def extract_zip(upload: UploadFile, dest: Path) -> int:
                                 f"Extracted repository exceeds the {settings.max_extracted_mb} MB size limit.",
                             )
                         out.write(chunk)
-                if oversized:
+                if binary:
                     target.unlink(missing_ok=True)
                     continue
-                extracted += 1
+                extracted_files += 1
                 extracted_bytes += copied
+            if not extracted_files:
+                if archive_has_files:
+                    raise HTTPException(
+                        400,
+                        "Repository contains files, but no supported source or configuration text files were found.",
+                    )
+                raise HTTPException(400, "Repository archive is empty or contains no files outside ignored directories.")
     except HTTPException:
-        shutil.rmtree(dest, ignore_errors=True)
+        remove_tree(dest)
         raise
     except zipfile.BadZipFile as exc:
-        shutil.rmtree(dest, ignore_errors=True)
+        remove_tree(dest)
         raise HTTPException(400, "Invalid or corrupted ZIP archive.") from exc
-    except OSError as exc:
-        shutil.rmtree(dest, ignore_errors=True)
+    except (OSError, EOFError, NotImplementedError, RuntimeError) as exc:
+        remove_tree(dest)
         raise HTTPException(400, "Unable to extract ZIP archive.") from exc
-    finally:
-        tmp_zip.unlink(missing_ok=True)
-
-    root = _unwrap_single_root(dest)
-    return len(list(root.rglob("*")))
+    upload.file.seek(0)
+    _unwrap_single_root(dest)
+    return extracted_files
 
 
 def extract_sample(sample_dir: Path, dest: Path) -> None:
     if not sample_dir.exists():
         raise HTTPException(404, "Sample repository is not available.")
     if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(sample_dir, dest, ignore=shutil.ignore_patterns("node_modules", ".git", ".venv", "__pycache__"))
+        remove_tree(dest)
+    shutil.copytree(
+        sample_dir,
+        dest,
+        ignore=lambda _directory, names: {
+            name for name in names if should_ignore_dir(name) or should_ignore_file(Path(name))
+        },
+    )
 
 
 def _safe_join(root: Path, name: str) -> Path:

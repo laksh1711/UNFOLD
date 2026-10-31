@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from app.services.repository_files import read_repository_text
+
+from pathlib import Path
+
 
 CATEGORY_COLORS = {
     "Component": "#A78BFA",
@@ -109,7 +113,7 @@ def detect_entry_points(files: list[dict], package_scripts: dict[str, str] | Non
     return entries
 
 
-def detect_frameworks(files: list[dict]) -> dict[str, list[str]]:
+def detect_frameworks(files: list[dict], root: Path | None = None) -> dict[str, list[str]]:
     languages: dict[str, int] = {}
     frameworks: set[str] = set()
     libraries: set[str] = set()
@@ -137,9 +141,21 @@ def detect_frameworks(files: list[dict]) -> dict[str, list[str]]:
 
     blob = ""
     if package_json:
-        blob += package_json.get("content", "")
+        content = package_json.get("content", "")
+        if not content and root:
+            try:
+                content = read_repository_text(root, package_json["path"])
+            except OSError:
+                content = ""
+        blob += content
     if requirements:
-        blob += "\n" + requirements.get("content", "")
+        content = requirements.get("content", "")
+        if not content and root:
+            try:
+                content = read_repository_text(root, requirements["path"])
+            except OSError:
+                content = ""
+        blob += "\n" + content
 
     checks = {
         "React": ["react"],

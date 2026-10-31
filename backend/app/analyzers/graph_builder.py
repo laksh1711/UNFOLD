@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
 from app.analyzers.classifier import CATEGORY_COLORS, classify_file, detect_entry_points, detect_frameworks
 from app.analyzers.js_parser import parse_javascript, resolve_js_import
+from app.analyzers.parse_cache import parse_cached
 from app.analyzers.python_parser import parse_python, resolve_python_import
+from app.services.repository_files import read_repository_text
 from app.utils.ids import file_id_for
 
 
@@ -46,17 +49,27 @@ STDLIB_HINTS = {
 }
 
 
-def build_analysis(files: list[dict[str, Any]], tree: dict[str, Any]) -> dict[str, Any]:
+def build_analysis(
+    files: list[dict[str, Any]],
+    tree: dict[str, Any],
+    repository_root: Path | None = None,
+) -> dict[str, Any]:
     path_index = {file["path"]: file["id"] for file in files}
     by_id = {file["id"]: file for file in files}
     parsed: dict[str, dict[str, Any]] = {}
 
     for file in files:
         ext = file["extension"]
+        source = file.get("content") or ""
+        if not source and repository_root and file.get("analyzed"):
+            try:
+                source = read_repository_text(repository_root, file["path"])
+            except OSError:
+                source = ""
         if ext == ".py":
-            parsed[file["id"]] = parse_python(file["path"], file.get("content") or "")
+            parsed[file["id"]] = parse_cached(ext, file["path"], source, parse_python)
         elif ext in {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}:
-            parsed[file["id"]] = parse_javascript(file["path"], file.get("content") or "")
+            parsed[file["id"]] = parse_cached(ext, file["path"], source, parse_javascript)
         else:
             parsed[file["id"]] = {
                 "imports": [],
@@ -76,15 +89,24 @@ def build_analysis(files: list[dict[str, Any]], tree: dict[str, Any]) -> dict[st
         file["parse_error"] = parsed[file["id"]].get("parse_error")
         file["category"] = classify_file(file["path"], file["name"], file["extension"], file["exports"])
 
-    package_scripts = _package_scripts(files)
+    package_scripts = _package_scripts(files, repository_root)
     entry_points = detect_entry_points(files, package_scripts)
     entry_ids = {item["file_id"] for item in entry_points}
+    symbol_index: dict[str, str] = {}
+    for file in files:
+        info = parsed[file["id"]]
+        names = set(info.get("exports") or [])
+        names.update(item.get("name", "") for item in info.get("classes") or [])
+        for name in names:
+            if name:
+                symbol_index.setdefault(name, file["id"])
 
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     inbound: dict[str, list[str]] = defaultdict(list)
     outbound: dict[str, list[str]] = defaultdict(list)
     external_counts: dict[str, int] = defaultdict(int)
+    edge_ids: set[str] = set()
 
     for file in files:
         info = parsed[file["id"]]
@@ -95,12 +117,12 @@ def build_analysis(files: list[dict[str, Any]], tree: dict[str, Any]) -> dict[st
             spec = item.get("module") or ""
             resolved = None
             if file["extension"] == ".py":
-                root = spec.split(".")[0].lstrip(".")
+                import_root = spec.split(".")[0].lstrip(".")
                 resolved = resolve_python_import(spec, file["path"], path_index)
                 if resolved:
                     pass
-                elif not spec or root in STDLIB_HINTS:
-                    external.append(spec or root)
+                elif not spec or import_root in STDLIB_HINTS:
+                    external.append(spec or import_root)
                 elif spec.startswith("."):
                     unresolved.append(spec)
                 else:
@@ -118,7 +140,8 @@ def build_analysis(files: list[dict[str, Any]], tree: dict[str, Any]) -> dict[st
                     continue
                 internal.append(resolved)
                 edge_id = f"{file['id']}__imports__{target_id}"
-                if not any(edge["id"] == edge_id for edge in edges):
+                if edge_id not in edge_ids:
+                    edge_ids.add(edge_id)
                     edges.append(
                         {
                             "id": edge_id,
@@ -136,10 +159,11 @@ def build_analysis(files: list[dict[str, Any]], tree: dict[str, Any]) -> dict[st
             parent = relation.get("parent")
             if not parent:
                 continue
-            target = _find_symbol_file(parent, files, parsed)
+            target = symbol_index.get(parent)
             if target and target != file["id"]:
                 edge_id = f"{file['id']}__extends__{target}"
-                if not any(edge["id"] == edge_id for edge in edges):
+                if edge_id not in edge_ids:
+                    edge_ids.add(edge_id)
                     edges.append(
                         {
                             "id": edge_id,
@@ -194,7 +218,7 @@ def build_analysis(files: list[dict[str, Any]], tree: dict[str, Any]) -> dict[st
         )
 
     overview = _build_overview(files, edges)
-    tech = detect_frameworks(files)
+    tech = detect_frameworks(files, repository_root)
     categories = defaultdict(int)
     for file in files:
         categories[file["category"]] += 1
@@ -257,31 +281,26 @@ def _public_file(file: dict[str, Any], inbound: dict, outbound: dict, by_id: dic
     }
 
 
-def _package_scripts(files: list[dict[str, Any]]) -> dict[str, str]:
+def _package_scripts(files: list[dict[str, Any]], root: Path | None = None) -> dict[str, str]:
     for file in files:
         if file["name"] == "package.json":
             try:
-                data = json.loads(file.get("content") or "{}")
+                content = file.get("content") or ""
+                if not content and root:
+                    content = read_repository_text(root, file["path"])
+                data = json.loads(content or "{}")
                 scripts = data.get("scripts") or {}
                 return {str(k): str(v) for k, v in scripts.items()}
-            except json.JSONDecodeError:
+            except (OSError, json.JSONDecodeError):
                 return {}
     return {}
-
-
-def _find_symbol_file(symbol: str, files: list[dict[str, Any]], parsed: dict[str, dict[str, Any]]) -> str | None:
-    for file in files:
-        info = parsed.get(file["id"], {})
-        names = set(info.get("exports") or [])
-        names.update(cls.get("name", "") for cls in info.get("classes") or [])
-        if symbol in names:
-            return file["id"]
-    return None
 
 
 def _build_overview(files: list[dict[str, Any]], edges: list[dict[str, Any]]) -> dict[str, Any]:
     groups: dict[str, dict[str, Any]] = {}
     file_group: dict[str, str] = {}
+    group_outbound: dict[str, int] = defaultdict(int)
+    group_inbound: dict[str, int] = defaultdict(int)
     for file in files:
         parts = file["path"].split("/")
         if len(parts) == 1:
@@ -317,6 +336,8 @@ def _build_overview(files: list[dict[str, Any]], edges: list[dict[str, Any]]) ->
         if key in seen:
             continue
         seen.add(key)
+        group_outbound[src] += 1
+        group_inbound[tgt] += 1
         module_edges.append(
             {
                 "id": f"mod-{groups[src]['id']}-{groups[tgt]['id']}",
@@ -342,8 +363,8 @@ def _build_overview(files: list[dict[str, Any]], edges: list[dict[str, Any]]) ->
                     "category": top_cat,
                     "color": CATEGORY_COLORS.get(top_cat, "#C4B5FD"),
                     "linesOfCode": group["loc"],
-                    "dependencyCount": sum(1 for edge in module_edges if edge["source"] == group["id"]),
-                    "dependents": sum(1 for edge in module_edges if edge["target"] == group["id"]),
+                    "dependencyCount": group_outbound[key],
+                    "dependents": group_inbound[key],
                     "rank": len(group["fileIds"]),
                     "status": "module",
                     "fileIds": group["fileIds"],

@@ -1,21 +1,34 @@
 from __future__ import annotations
 
-import shutil
+import logging
+import tempfile
 from pathlib import Path
+from pathlib import PurePosixPath
 
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
-from app.models.schemas import GitHubImportRequest, ImpactRequest
+from app.models.schemas import BlobUploadRequest, GitHubImportRequest, ImpactRequest
 from app.services.analysis_service import create_repository, get_analysis, run_analysis
+from app.services.blob_storage import (
+    BlobArchiveTooLargeError,
+    delete_blob_paths,
+    delete_repository_blobs,
+    download_uploaded_archive,
+    restore_repository_sources,
+)
 from app.services.github_service import import_github_repository, parse_github_url
+from app.services.repository_files import read_repository_text
 from app.services.zip_service import extract_sample, extract_zip
 from app.store import store
+from app.utils.filesystem import remove_tree
 from app.utils.ids import new_id
 from app.utils.secrets import contains_secret_pattern, is_secret_file, redact
 
 
 router = APIRouter(prefix="/api/repositories", tags=["repositories"])
+logger = logging.getLogger(__name__)
 
 STAGE_LABELS = {
     "uploaded": "Waiting to analyze",
@@ -42,9 +55,91 @@ async def upload_repository(
     repo_id = new_id()
     extract_dir = settings.storage_dir / repo_id / "extracted"
     extract_dir.parent.mkdir(parents=True, exist_ok=True)
-    extract_zip(file, extract_dir)
+    try:
+        extracted_files = await run_in_threadpool(extract_zip, file, extract_dir)
+        if not extracted_files:
+            raise HTTPException(400, "No supported source or configuration text files were found.")
+    except Exception:
+        remove_tree(extract_dir.parent)
+        raise
+    finally:
+        await file.close()
     name = Path(filename).stem
     repo = create_repository(name=name, extract_dir=extract_dir, repo_id=repo_id)
+    background_tasks.add_task(run_analysis, repo["id"])
+    public = store.public(repo["id"])
+    public["stage_label"] = STAGE_LABELS.get(public.get("stage") or "", public.get("stage"))
+    return public
+
+
+@router.post("/upload/blob")
+async def upload_blob_repository(
+    payload: BlobUploadRequest,
+    background_tasks: BackgroundTasks,
+):
+    if not settings.is_vercel:
+        raise HTTPException(404, "Direct Blob uploads are only configured for Vercel.")
+    pathname = PurePosixPath(payload.pathname)
+    if (
+        pathname.is_absolute()
+        or ".." in pathname.parts
+        or len(pathname.parts) != 2
+        or pathname.parts[0] != "uploads"
+        or pathname.suffix.lower() != ".zip"
+    ):
+        raise HTTPException(400, "Invalid uploaded archive reference.")
+    filename = PurePosixPath(payload.filename.replace("\\", "/")).name
+    if not filename.lower().endswith(".zip"):
+        raise HTTPException(400, "Only ZIP archives are accepted.")
+
+    repo_id = new_id()
+    extract_dir = settings.storage_dir / repo_id / "extracted"
+    extract_dir.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b") as archive:
+            await run_in_threadpool(
+                download_uploaded_archive,
+                str(pathname),
+                archive,
+                settings.max_upload_bytes,
+            )
+            upload = UploadFile(filename=filename, file=archive)
+            try:
+                extracted_files = await run_in_threadpool(extract_zip, upload, extract_dir)
+            finally:
+                await upload.close()
+        if not extracted_files:
+            raise HTTPException(400, "No supported source or configuration text files were found.")
+        repo = create_repository(
+            name=Path(filename).stem,
+            extract_dir=extract_dir,
+            repo_id=repo_id,
+        )
+        store.update(repo_id, upload_blob_path=str(pathname))
+        try:
+            await run_in_threadpool(delete_blob_paths, {str(pathname)})
+        except Exception:
+            logger.exception("Could not remove uploaded ZIP blob for repository %s", repo_id)
+        else:
+            store.update(repo_id, upload_blob_path=None)
+    except BlobArchiveTooLargeError as exc:
+        remove_tree(extract_dir.parent)
+        await _delete_uploaded_blob(str(pathname))
+        raise HTTPException(413, f"Upload exceeds the {settings.max_upload_mb} MB archive limit.") from exc
+    except FileNotFoundError as exc:
+        remove_tree(extract_dir.parent)
+        await _delete_uploaded_blob(str(pathname))
+        raise HTTPException(404, str(exc)) from exc
+    except HTTPException:
+        remove_tree(extract_dir.parent)
+        await _delete_uploaded_blob(str(pathname))
+        raise
+    except Exception:
+        remove_tree(extract_dir.parent)
+        await _delete_uploaded_blob(str(pathname))
+        logger.exception("Could not retrieve or extract uploaded ZIP blob")
+        raise HTTPException(502, "Could not retrieve or extract the uploaded ZIP archive.") from None
+
     background_tasks.add_task(run_analysis, repo["id"])
     public = store.public(repo["id"])
     public["stage_label"] = STAGE_LABELS.get(public.get("stage") or "", public.get("stage"))
@@ -56,17 +151,23 @@ async def import_from_github(
     payload: GitHubImportRequest,
     background_tasks: BackgroundTasks,
 ):
-    owner, repository = parse_github_url(payload.url)
+    target = parse_github_url(payload.url)
     repo_id = new_id()
     extract_dir = settings.storage_dir / repo_id / "extracted"
-    repo = create_repository(
-        name=repository,
-        owner=owner,
+    create_repository(
+        name=target.repository,
+        owner=target.owner,
         extract_dir=extract_dir,
         repo_id=repo_id,
     )
     store.update(repo_id, status="analyzing", stage="fetching")
-    background_tasks.add_task(import_github_repository, repo_id, owner, repository)
+    background_tasks.add_task(
+        import_github_repository,
+        repo_id,
+        target.owner,
+        target.repository,
+        target.ref_path,
+    )
     public = store.public(repo_id)
     public["stage_label"] = STAGE_LABELS["fetching"]
     return public
@@ -107,7 +208,14 @@ async def delete_repository(repository_id: str):
     if not repo:
         raise HTTPException(404, "Repository not found.")
     extract = Path(repo["extract_dir"]).parent
-    shutil.rmtree(extract, ignore_errors=True)
+    try:
+        if settings.is_vercel:
+            await run_in_threadpool(delete_repository_blobs, repo)
+        remove_tree(extract)
+    except OSError as exc:
+        raise HTTPException(500, "Could not delete repository files.") from exc
+    except Exception as exc:
+        raise HTTPException(502, "Could not delete repository files from private storage.") from exc
     store.delete(repository_id)
     return {"ok": True}
 
@@ -118,7 +226,16 @@ async def reanalyze(repository_id: str, background_tasks: BackgroundTasks):
     if not repo:
         raise HTTPException(404, "Repository not found.")
     if not Path(repo["extract_dir"]).is_dir():
-        raise HTTPException(409, "Repository source files are unavailable. Import or upload the repository again.")
+        if not settings.is_vercel:
+            raise HTTPException(409, "Repository source files are unavailable. Import or upload the repository again.")
+        try:
+            await run_in_threadpool(
+                restore_repository_sources,
+                repo,
+                Path(repo["extract_dir"]),
+            )
+        except Exception as exc:
+            raise HTTPException(502, "Could not restore repository source files from private storage.") from exc
     store.update(repository_id, status="analyzing", stage="scanning", error=None)
     background_tasks.add_task(run_analysis, repository_id)
     return store.public(repository_id)
@@ -158,17 +275,20 @@ async def files(repository_id: str):
 @router.get("/{repository_id}/files/{file_id}")
 async def file_detail(repository_id: str, file_id: str):
     data = _require_ready(repository_id)
+    repo = store.get(repository_id)
     public = next((item for item in data["files"] if item["id"] == file_id), None)
     raw = next((item for item in data["raw_files"] if item["id"] == file_id), None)
-    if not public or not raw:
+    if not repo or not public or not raw:
         raise HTTPException(404, "File not found.")
-    content = raw.get("content") or ""
+    try:
+        content = read_repository_text(Path(repo["extract_dir"]), raw["path"])
+    except OSError as exc:
+        raise HTTPException(500, "Repository source file is unavailable.") from exc
     path = Path(raw["path"])
     if is_secret_file(path) or contains_secret_pattern(content):
         content = redact(content)
         if is_secret_file(path):
             content = "[redacted: potential secret-bearing file]"
-    repo = store.get(repository_id)
     summary = (repo.get("summaries") or {}).get(file_id)
     return {**public, "content": content, "summary": summary}
 
@@ -241,3 +361,10 @@ def _require_ready(repository_id: str) -> dict:
     if repo["status"] != "ready" or not repo.get("analysis"):
         raise HTTPException(409, f"Repository is not ready ({repo.get('stage')}).")
     return repo["analysis"]
+
+
+async def _delete_uploaded_blob(pathname: str) -> None:
+    try:
+        await run_in_threadpool(delete_blob_paths, {pathname})
+    except Exception:
+        logger.exception("Could not remove rejected uploaded ZIP blob")

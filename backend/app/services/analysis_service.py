@@ -1,14 +1,23 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any
 
 from app.analyzers.graph_builder import build_analysis
 from app.analyzers.scanner import scan_repository
 from app.analyzers.syllabus import build_syllabus
+from app.config import settings
+from app.services.blob_storage import delete_blob_paths, upload_repository_sources
 from app.store import store
 from app.utils.ids import new_id
+from app.utils.filesystem import remove_tree
+
+
+_analysis_slots = BoundedSemaphore(max(1, settings.max_concurrent_analyses))
+logger = logging.getLogger(__name__)
 
 
 def create_repository(name: str, extract_dir: Path, owner: str = "local", repo_id: str | None = None) -> dict[str, Any]:
@@ -37,36 +46,54 @@ def create_repository(name: str, extract_dir: Path, owner: str = "local", repo_i
 
 
 def run_analysis(repo_id: str) -> None:
-    repo = store.get(repo_id)
-    if not repo:
-        return
-    try:
+    with _analysis_slots:
+        repo = store.get(repo_id)
+        if not repo:
+            return
         root = Path(repo["extract_dir"])
-        store.update(repo_id, stage="scanning")
-        scanned = scan_repository(root)
-        store.update(repo_id, stage="detecting_imports")
-        analysis = build_analysis(scanned["files"], scanned["tree"])
-        store.update(repo_id, stage="identifying_entry_points")
-        store.update(repo_id, stage="building_graph")
-        syllabus = build_syllabus(analysis)
-        analysis["syllabus"] = syllabus
-        languages = analysis.get("languages") or {}
-        primary = max(languages, key=languages.get) if languages else "Unknown"
-        warning = scanned.get("warning")
-        store.update(
-            repo_id,
-            status="ready",
-            stage="ready",
-            analysis=analysis,
-            file_count=len(analysis["files"]),
-            analyzed_files=sum(1 for file in analysis["files"] if file.get("analyzed")),
-            language=primary,
-            warning=warning,
-            skipped_secrets=scanned.get("skipped_secrets", 0),
-            skipped_large=scanned.get("skipped_large", 0),
-        )
-    except Exception as exc:  # noqa: BLE001 - surface analysis failures to the client
-        store.update(repo_id, status="failed", stage="failed", error=str(exc))
+        try:
+            store.update(repo_id, stage="scanning")
+            scanned = scan_repository(root)
+            store.update(repo_id, stage="detecting_imports")
+            analysis = build_analysis(scanned["files"], scanned["tree"], root)
+            store.update(repo_id, stage="identifying_entry_points")
+            store.update(repo_id, stage="building_graph")
+            syllabus = build_syllabus(analysis)
+            analysis["syllabus"] = syllabus
+            languages = analysis.get("languages") or {}
+            primary = max(languages, key=languages.get) if languages else "Unknown"
+            warning = scanned.get("warning")
+            previous_shards = set((repo.get("source_shards") or {}).values())
+            source_shards = upload_repository_sources(root, analysis["files"], repo_id)
+            store.update(
+                repo_id,
+                status="ready",
+                stage="ready",
+                analysis=analysis,
+                file_count=len(analysis["files"]),
+                analyzed_files=sum(1 for file in analysis["files"] if file.get("analyzed")),
+                language=primary,
+                warning=warning,
+                skipped_secrets=scanned.get("skipped_secrets", 0),
+                skipped_large=scanned.get("skipped_large", 0),
+                source_shards=source_shards,
+            )
+            obsolete_shards = previous_shards - set(source_shards.values())
+            if obsolete_shards:
+                delete_blob_paths(obsolete_shards)
+            if settings.is_vercel:
+                try:
+                    remove_tree(root.parent)
+                except OSError:
+                    logger.warning("Could not remove temporary source files for repository %s", repo_id)
+        except Exception as exc:  # noqa: BLE001 - surface analysis failures to the client
+            error = str(exc)
+            try:
+                remove_tree(root.parent)
+            except OSError as cleanup_error:
+                logger.exception("Could not clean failed analysis files for repository %s", repo_id)
+                error = f"{error} Temporary files could not be fully removed: {cleanup_error}"
+            store.update(repo_id, status="failed", stage="failed", error=error)
 
 
 def get_analysis(repo_id: str) -> dict[str, Any]:

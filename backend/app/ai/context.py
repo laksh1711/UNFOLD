@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
+from app.services.repository_files import read_repository_text
 from app.utils.secrets import contains_secret_pattern, redact
 
 
@@ -35,6 +37,7 @@ def retrieve_context(
     question: str,
     selected_file_id: str | None = None,
     limit: int = 8,
+    repository_root: Path | None = None,
 ) -> list[dict[str, Any]]:
     tokens = [tok for tok in re.findall(r"[A-Za-z0-9_./-]+", question.lower()) if tok not in STOP and len(tok) > 2]
     files = analysis.get("raw_files") or []
@@ -85,6 +88,11 @@ def retrieve_context(
     snippets = []
     for file in chosen[: limit + 2]:
         content = file.get("content") or ""
+        if not content and repository_root:
+            try:
+                content = read_repository_text(repository_root, file["path"], max_bytes=16_000)
+            except OSError:
+                content = ""
         if contains_secret_pattern(content):
             content = redact(content)
         snippets.append(
@@ -108,17 +116,18 @@ def architecture_brief(analysis: dict[str, Any]) -> str:
     top = sorted(files, key=lambda f: -f.get("rank", 0))[:12]
     lines = [
         f"Files analyzed: {len(files)}",
+        f"Entry points found: {len(entries)}",
         f"Languages: {languages}",
         f"Frameworks: {frameworks}",
         f"Libraries: {analysis.get('libraries')}",
-        "Entry points:",
+        "Representative entry points:",
     ]
-    for item in entries:
+    for item in entries[:20]:
         lines.append(f"- {item['path']} ({item['confidence']}: {item['reason']})")
     lines.append("Most connected files:")
     for file in top:
         lines.append(
-            f"- {file['path']} [{file['category']}] rank={file['rank']} loc={file['lines_of_code']} imports={file['internal_dependencies']}"
+            f"- {file['path']} [{file['category']}] rank={file['rank']} loc={file['lines_of_code']} imports={file['internal_dependencies'][:12]}"
         )
     return "\n".join(lines)
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +21,26 @@ IGNORE_DIRS = {
     "venv",
     "vendor",
     ".idea",
-    ".vscode",
     ".turbo",
     ".cache",
     "out",
+    "target",
+    "tmp",
+    "temp",
+    "logs",
+    "bower_components",
+    "site-packages",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".gradle",
+    ".terraform",
+    ".serverless",
+    ".parcel-cache",
+    ".angular",
+    ".svelte-kit",
+    ".nuxt",
+    ".output",
 }
 
 IGNORE_FILES = {
@@ -33,6 +50,7 @@ IGNORE_FILES = {
     "poetry.lock",
     "uv.lock",
     ".ds_store",
+    ".coverage",
 }
 
 SOURCE_EXTS = {
@@ -67,18 +85,111 @@ BINARY_EXTS = {
     ".dll",
     ".so",
     ".dylib",
+    ".pyc",
+    ".pyo",
+    ".pyd",
+    ".class",
+    ".o",
+    ".obj",
+    ".a",
+    ".lib",
+    ".wasm",
+    ".jar",
+    ".war",
+    ".ear",
+    ".map",
+    ".psd",
+    ".ai",
+    ".sketch",
+    ".mp3",
+    ".wav",
+    ".ogg",
+    ".flac",
+    ".mov",
+    ".avi",
+    ".mkv",
+    ".webm",
+    ".tar",
+    ".tgz",
+    ".7z",
+    ".rar",
+    ".sqlite",
+    ".db",
 }
 
-# Lines of code = physical lines that contain at least one non-whitespace character.
-# Blank lines are excluded; comments still count because they are part of the file.
+TEXT_EXTS = SOURCE_EXTS | {
+    ".mjs",
+    ".cjs",
+    ".c",
+    ".cc",
+    ".cpp",
+    ".cs",
+    ".go",
+    ".h",
+    ".hpp",
+    ".java",
+    ".kt",
+    ".php",
+    ".rb",
+    ".rs",
+    ".swift",
+    ".vue",
+    ".svelte",
+    ".mdx",
+    ".txt",
+    ".sh",
+    ".sql",
+    ".xml",
+    ".yml",
+    ".yaml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".conf",
+    ".env",
+    ".properties",
+    ".gradle",
+}
 
+TEXT_FILENAMES = {
+    "dockerfile",
+    "makefile",
+    "justfile",
+    "procfile",
+    "gemfile",
+    "rakefile",
+    "cmakelists.txt",
+    ".dockerignore",
+    ".gitignore",
+    ".npmrc",
+    ".nvmrc",
+    ".python-version",
+}
 
-def count_loc(text: str) -> int:
-    return sum(1 for line in text.splitlines() if line.strip())
-
+GENERATED_SUFFIXES = (".min.js", ".min.css", ".generated.py", ".generated.ts", ".generated.js")
 
 def should_ignore_dir(name: str) -> bool:
-    return name in IGNORE_DIRS or name.startswith(".")
+    return name.lower() in IGNORE_DIRS
+
+
+def should_ignore_file(path: Path) -> bool:
+    name = path.name.lower()
+    if name in IGNORE_FILES or path.suffix.lower() in BINARY_EXTS:
+        return True
+    return name.endswith(GENERATED_SUFFIXES) or name.endswith("_pb2.py")
+
+
+def is_text_file(path: Path) -> bool:
+    return path.suffix.lower() in TEXT_EXTS or path.name.lower() in TEXT_FILENAMES
+
+
+def has_binary_prefix(path: Path) -> bool:
+    with path.open("rb") as source:
+        return b"\0" in source.read(8192)
+
+
+def _raise_walk_error(error: OSError) -> None:
+    raise error
 
 
 def scan_repository(root: Path) -> dict[str, Any]:
@@ -88,78 +199,68 @@ def scan_repository(root: Path) -> dict[str, Any]:
     tree: dict[str, Any] = {"name": root.name, "path": "", "type": "directory", "children": []}
     dir_nodes: dict[str, dict[str, Any]] = {"": tree}
 
-    all_paths = sorted(root.rglob("*"))
-    if len(all_paths) > settings.max_files * 2:
-        all_paths = all_paths[: settings.max_files * 2]
+    truncated = False
+    for current, dirnames, filenames in os.walk(root, onerror=_raise_walk_error):
+        current_path = Path(current)
+        dirnames[:] = sorted(name for name in dirnames if not should_ignore_dir(name))
+        for dirname in dirnames:
+            path = current_path / dirname
+            rel = path.relative_to(root)
+            rel_posix = rel.as_posix()
+            parent_key = rel.parent.as_posix()
+            node = {"name": dirname, "path": rel_posix, "type": "directory", "children": []}
+            dir_nodes[rel_posix] = node
+            dir_nodes.get("" if parent_key == "." else parent_key, tree)["children"].append(node)
 
-    for path in all_paths:
-        rel = path.relative_to(root)
-        parts = rel.parts
-        if any(should_ignore_dir(part) for part in parts[:-1] if path.is_file() or path.is_dir()):
-            continue
-        if path.is_dir():
-            if should_ignore_dir(path.name):
+        for filename in sorted(filenames):
+            path = current_path / filename
+            if should_ignore_file(path):
                 continue
-            parent_key = str(Path(*parts[:-1])) if len(parts) > 1 else ""
-            if parent_key == ".":
-                parent_key = ""
-            node = {"name": path.name, "path": str(rel).replace("\\", "/"), "type": "directory", "children": []}
-            dir_nodes[str(rel).replace("\\", "/")] = node
-            parent = dir_nodes.get(parent_key, tree)
-            parent["children"].append(node)
-            continue
+            if is_secret_file(path):
+                skipped_secrets += 1
+                continue
+            size = path.stat().st_size
+            if size > settings.max_file_bytes:
+                skipped_large += 1
+                continue
+            if not is_text_file(path) or has_binary_prefix(path):
+                continue
+            if len(files) >= settings.max_files:
+                truncated = True
+                break
 
-        if path.name.lower() in IGNORE_FILES or path.suffix.lower() in BINARY_EXTS:
-            continue
-        if is_secret_file(path):
-            skipped_secrets += 1
-            continue
+            rel_posix = path.relative_to(root).as_posix()
+            ext = path.suffix.lower()
+            lines_of_code = 0
+            with path.open("r", encoding="utf-8", errors="replace") as source:
+                lines_of_code = sum(1 for line in source if line.strip())
 
-        size = path.stat().st_size
-        if size > settings.max_file_bytes:
-            skipped_large += 1
-            continue
-
-        rel_posix = str(rel).replace("\\", "/")
-        ext = path.suffix.lower()
-        text = ""
-        readable = ext in SOURCE_EXTS or ext in {".mjs", ".cjs"}
-        if readable:
-            try:
-                text = path.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                text = ""
-
-        record = {
-            "id": file_id_for(rel_posix),
-            "name": path.name,
-            "path": rel_posix,
-            "extension": ext,
-            "size_bytes": size,
-            "lines_of_code": count_loc(text) if text else 0,
-            "content": text if readable else "",
-            "analyzed": ext in {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"},
-        }
-        files.append(record)
-
-        parent_key = str(Path(*parts[:-1])).replace("\\", "/") if len(parts) > 1 else ""
-        if parent_key == ".":
-            parent_key = ""
-        parent = dir_nodes.get(parent_key, tree)
-        parent["children"].append(
-            {
+            record = {
+                "id": file_id_for(rel_posix),
                 "name": path.name,
                 "path": rel_posix,
-                "type": "file",
-                "id": record["id"],
                 "extension": ext,
+                "size_bytes": size,
+                "lines_of_code": lines_of_code,
+                "analyzed": ext in {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"},
             }
-        )
+            files.append(record)
 
-    warning = None
-    if len(files) > settings.max_files:
-        files = files[: settings.max_files]
-        warning = f"Repository exceeds {settings.max_files} files. Analysis was truncated."
+            parent_key = path.parent.relative_to(root).as_posix()
+            parent = dir_nodes.get("" if parent_key == "." else parent_key, tree)
+            parent["children"].append(
+                {
+                    "name": path.name,
+                    "path": rel_posix,
+                    "type": "file",
+                    "id": record["id"],
+                    "extension": ext,
+                }
+            )
+        if truncated:
+            break
+
+    warning = f"Repository exceeds {settings.max_files} files. Analysis was truncated." if truncated else None
 
     return {
         "files": files,

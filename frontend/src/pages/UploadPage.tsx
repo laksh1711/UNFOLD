@@ -21,6 +21,7 @@ export function UploadPage() {
   const [progress, setProgress] = useState<number | null>(null);
   const [githubUrl, setGithubUrl] = useState("");
   const [importingGithub, setImportingGithub] = useState(false);
+  const [maxUploadMb, setMaxUploadMb] = useState<number | null>(null);
   const [active, setActive] = useState<Repository | null>(null);
   const [recent, setRecent] = useState<Repository[]>([]);
   const [recentError, setRecentError] = useState("");
@@ -29,6 +30,20 @@ export function UploadPage() {
     api.listRepos()
       .then(setRecent)
       .catch((reason: unknown) => setRecentError(reason instanceof Error ? reason.message : "Could not load recent repositories."));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.health()
+      .then(({ max_upload_mb }) => {
+        if (active) setMaxUploadMb(max_upload_mb);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Could not read the backend upload limit.");
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -62,8 +77,8 @@ export function UploadPage() {
       setError("Only ZIP archives are accepted.");
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      setError("File exceeds the 50 MB upload limit.");
+    if (maxUploadMb !== null && file.size > maxUploadMb * 1024 * 1024) {
+      setError(`File exceeds the ${maxUploadMb} MB upload limit.`);
       return;
     }
     try {
@@ -169,7 +184,9 @@ export function UploadPage() {
               {importingGithub ? "Fetching…" : "Analyze Repository"}
             </button>
           </form>
-          <p className="mt-2 text-[10px] text-[#666978]">Public GitHub repositories · max 50 MB archive</p>
+          <p className="mt-2 text-[10px] text-[#666978]">
+            Public GitHub repositories · {maxUploadMb === null ? "upload limit set by backend" : `max ${maxUploadMb} MB archive`}
+          </p>
           {progress !== null && !active ? <p className="mt-3 font-mono text-xs text-[#9294A3]">Uploading {progress}%</p> : null}
           {error ? <p className="mt-3 text-sm text-[#FB7185]">{error}</p> : null}
         </motion.div>

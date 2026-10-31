@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -10,6 +11,7 @@ from app.ai.gemma import generate, stream_generate
 from app.config import settings
 from app.models.schemas import ChatRequest, FileSummaryRequest
 from app.services.analysis_service import get_analysis
+from app.services.repository_files import read_repository_text
 from app.store import store
 
 
@@ -44,14 +46,24 @@ async def summarize_file(repository_id: str, file_id: str, payload: FileSummaryR
     public = next((item for item in analysis["files"] if item["id"] == file_id), None)
     if not raw or not public:
         raise HTTPException(404, "File not found.")
-    context = retrieve_context(analysis, public["path"], selected_file_id=file_id, limit=5)
+    try:
+        content = read_repository_text(Path(repo["extract_dir"]), public["path"], max_bytes=16_000)
+    except OSError as exc:
+        raise HTTPException(500, "Repository source file is unavailable.") from exc
+    context = retrieve_context(
+        analysis,
+        public["path"],
+        selected_file_id=file_id,
+        limit=5,
+        repository_root=Path(repo["extract_dir"]),
+    )
     prompt = (
         f"{SYSTEM_RULES}\n\nSummarize this file for a developer exploring the repository.\n"
         "Explain its responsibilities, important symbols, imports, and who depends on it.\n"
         f"File: {public['path']}\nCategory: {public['category']}\n"
         f"Exports: {public.get('exports')}\nInternal imports: {public.get('internal_dependencies')}\n"
         f"Dependents: {public.get('dependents')}\n\n"
-        f"Source (truncated):\n{raw.get('content','')[:4000]}\n\n"
+        f"Source (truncated):\n{content[:4000]}\n\n"
         f"Related files:\n{json.dumps([{k: v for k, v in item.items() if k != 'snippet'} | {'snippet': item['snippet'][:1200]} for item in context], indent=2)}"
     )
     _ = payload
@@ -65,7 +77,12 @@ async def summarize_file(repository_id: str, file_id: str, payload: FileSummaryR
 async def chat(repository_id: str, payload: ChatRequest):
     repo = _ready(repository_id)
     analysis = repo["analysis"]
-    snippets = retrieve_context(analysis, payload.message, payload.selected_file_id)
+    snippets = retrieve_context(
+        analysis,
+        payload.message,
+        payload.selected_file_id,
+        repository_root=Path(repo["extract_dir"]),
+    )
     history = payload.history[-8:]
     history_text = "\n".join(f"{msg.role}: {msg.content}" for msg in history)
     selected = ""

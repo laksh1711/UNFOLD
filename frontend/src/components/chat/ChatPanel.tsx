@@ -3,7 +3,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Send, Trash2, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import { api } from "../../services/api";
+import { api, apiUrl } from "../../services/api";
 import type { ChatMessage } from "../../types";
 
 const SUGGESTIONS = [
@@ -48,7 +48,7 @@ export function ChatDrawer({ repoId }: { repoId: string }) {
     let assistant = "";
     setConversation(repoId, [...next, { role: "assistant", content: "" }]);
     try {
-      const response = await fetch(`/api/repositories/${repoId}/chat`, {
+      const response = await fetch(apiUrl(`/api/repositories/${repoId}/chat`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, selected_file_id: selectedFileId, history }),

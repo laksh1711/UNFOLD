@@ -38,3 +38,8 @@ class FileSummaryRequest(BaseModel):
 
 class GitHubImportRequest(BaseModel):
     url: str = Field(min_length=1, max_length=500)
+
+
+class BlobUploadRequest(BaseModel):
+    pathname: str = Field(min_length=1, max_length=950)
+    filename: str = Field(min_length=1, max_length=255)
