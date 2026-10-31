@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-bg: #090a0d;
+  --color-bg-2: #101116;
+  --color-panel: #14151b;
+  --color-elevated: #191a22;
+  --color-border: #292a35;
+  --color-text: #e8e9f0;
+  --color-muted: #9294a3;
+  --color-faint: #666978;
+  --color-purple: #a78bfa;
+  --color-blue: #60a5fa;
+  --color-cyan: #67e8f9;
+  --color-green: #34d399;
+  --color-orange: #fbbf24;
+  --color-red: #fb7185;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: #090a0d;
+  color: #e8e9f0;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.react-flow {
+  --xy-background-color: transparent;
+}
+
+.react-flow__edge-path {
+  stroke-width: 1.15;
+}
+
+.react-flow__controls {
+  background: #191a22;
+  border: 1px solid #292a35;
+  box-shadow: none;
+}
+
+.react-flow__controls-button {
+  background: #191a22;
+  border-bottom: 1px solid #292a35;
+  fill: #e8e9f0;
+}
+
+.react-flow__minimap {
+  background: #101116;
+  border: 1px solid #292a35;
+}
+
+.markdown-body p {
+  margin: 0 0 0.7em;
+}
+
+.markdown-body code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  background: #101116;
+  border: 1px solid #292a35;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.markdown-body pre {
+  background: #101116;
+  border: 1px solid #292a35;
+  border-radius: 8px;
+  padding: 10px;
+  overflow: auto;
+}
+
+.markdown-body a {
+  color: #67e8f9;
+}
