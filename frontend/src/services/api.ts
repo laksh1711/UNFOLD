@@ -16,9 +16,25 @@ export const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
 const json = async <T>(response: Response | Promise<Response>): Promise<T> => {
   const resolved = await response;
   if (!resolved.ok) {
-    const body = await resolved.json().catch(() => ({ detail: resolved.statusText }));
-    const detail = (body as { detail?: string }).detail || "Request failed";
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    const responseText = await resolved.text();
+    let body: { detail?: unknown; message?: unknown } = {};
+    try {
+      body = JSON.parse(responseText) as typeof body;
+    } catch {
+      body = {};
+    }
+    const detail = body.detail ?? body.message;
+    const fallback =
+      resolved.status >= 500
+        ? "The server could not complete the request. Please try again."
+        : resolved.statusText || "Request failed.";
+    const message =
+      typeof detail === "string"
+        ? detail
+        : detail !== undefined
+          ? JSON.stringify(detail)
+          : fallback;
+    throw new Error(message || fallback);
   }
   return resolved.json() as Promise<T>;
 };

@@ -54,13 +54,13 @@ export function SyllabusPage() {
   return (
     <div className="h-full overflow-auto px-5 py-5">
       <div className="mx-auto max-w-4xl">
-        <div className="mb-5">
+        <div data-guide-target="syllabus-intro" className="mb-5">
           <p className="font-mono text-[11px] text-[#666978]">REPOSITORY ONBOARDING</p>
           <h1 className="mt-1 text-xl font-semibold">Codebase learning roadmap</h1>
           <p className="mt-1 text-[12px] text-[#9294A3]">
             Explore actual files in a useful order. Sections are generated from analyzed paths, symbols, and imports.
           </p>
-          <div className="mt-3 flex items-center gap-2 text-[11px] text-[#9294A3]">
+          <div data-guide-target="syllabus-progress" className="mt-3 flex items-center gap-2 text-[11px] text-[#9294A3]">
             <div className="h-1.5 flex-1 overflow-hidden rounded bg-[#191A22]">
               <div className="h-full bg-[#34D399] transition-all" style={{ width: `${sections.length ? completed / sections.length * 100 : 0}%` }} />
             </div>
@@ -69,7 +69,7 @@ export function SyllabusPage() {
         </div>
         {error ? <p role="alert" className="mb-3 text-[12px] text-[#FB7185]">{error}</p> : null}
         {sections.length ? (
-          <ol className="space-y-3">
+          <ol data-guide-target="syllabus-modules" className="space-y-3">
             {sections.map((section, index) => (
               <li key={section.id} className="rounded-lg border border-[#292A35] bg-[#14151B] p-4">
                 <div className="flex items-start gap-3">
@@ -98,6 +98,7 @@ export function SyllabusPage() {
                         <button
                           key={file.id}
                           type="button"
+                          data-guide-target="syllabus-file"
                           onClick={() => openFile(file.id)}
                           className="flex max-w-full items-center gap-1.5 rounded border border-[#292A35] bg-[#101116] px-2 py-1 text-left font-mono text-[10px] text-[#67E8F9] hover:border-[#67E8F955]"
                           title={file.path}

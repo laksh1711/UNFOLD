@@ -22,6 +22,7 @@ import { TypeFilters } from "./TypeFilters";
 import { NodeDetails } from "./NodeDetails";
 
 const nodeTypes = { fileNode: FileNode };
+const TYPE_FILTERS_COLLAPSED_KEY = "unfold:graph-type-filters-collapsed";
 
 const EDGE_COLORS: Record<string, string> = {
   imports: "#60A5FA",
@@ -46,6 +47,22 @@ export function ArchitectureGraph({
   const [query, setQuery] = useState("");
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+  const [filtersCollapsed, setFiltersCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(TYPE_FILTERS_COLLAPSED_KEY) === "true";
+    } catch (error) {
+      console.warn("Could not load the graph filter panel preference.", error);
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TYPE_FILTERS_COLLAPSED_KEY, String(filtersCollapsed));
+    } catch (error) {
+      console.warn("Could not save the graph filter panel preference.", error);
+    }
+  }, [filtersCollapsed]);
 
   const laidOut = useMemo(() => {
     const nodes = graph.nodes.map((node) => ({
@@ -182,7 +199,11 @@ export function ArchitectureGraph({
       <div className="pointer-events-none absolute inset-0 p-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-3">
-            <TypeFilters counts={counts} />
+            <TypeFilters
+              counts={counts}
+              collapsed={filtersCollapsed}
+              onToggle={() => setFiltersCollapsed((collapsed) => !collapsed)}
+            />
             <div className="pointer-events-auto relative w-[220px]">
               <input
                 value={search}

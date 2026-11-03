@@ -1,6 +1,7 @@
 import { ArrowLeft, BookOpen, GitBranch, LayoutDashboard, MessageSquare, Network, Waypoints } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAppStore } from "../../store/useAppStore";
+import { GuideButton } from "../guide/GuideSystem";
 
 export function TopNav({ repoId }: { repoId: string }) {
   const repo = useAppStore((s) => s.repo);
@@ -23,7 +24,7 @@ export function TopNav({ repoId }: { repoId: string }) {
   );
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-[#292A35] bg-[#101116] px-3">
+    <header data-guide-target="app-navigation" className="flex h-14 items-center justify-between border-b border-[#292A35] bg-[#101116] px-3">
       <div className="flex min-w-0 items-center gap-3">
         <button
           onClick={() => navigate("/")}
@@ -65,6 +66,7 @@ export function TopNav({ repoId }: { repoId: string }) {
           <MessageSquare size={14} />
           <span className="hidden sm:inline">Chat</span>
         </button>
+        <GuideButton />
       </div>
     </header>
   );

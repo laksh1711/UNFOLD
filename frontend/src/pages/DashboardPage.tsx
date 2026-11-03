@@ -64,7 +64,7 @@ export function DashboardPage() {
   return (
     <div className="h-full overflow-auto px-5 py-5">
       <div className="mx-auto max-w-6xl space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div data-guide-target="dashboard-intro" className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="font-mono text-[11px] text-[#666978]">REPOSITORY OVERVIEW</p>
             <h1 className="mt-1 text-xl font-semibold">Architecture at a glance</h1>
@@ -81,7 +81,7 @@ export function DashboardPage() {
           </button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div data-guide-target="dashboard-stats" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map((card) => (
             <div key={card.label} className="rounded-lg border border-[#292A35] bg-[#14151B] p-3">
               <div className="flex items-center gap-2 text-[11px] text-[#9294A3]">{card.icon}{card.label}</div>
@@ -90,7 +90,7 @@ export function DashboardPage() {
           ))}
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-3">
+        <div data-guide-target="dashboard-insights" className="grid gap-4 xl:grid-cols-3">
           <section className="rounded-lg border border-[#292A35] bg-[#14151B] p-4 xl:col-span-2">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[13px] font-medium">Architecture summary</h2>

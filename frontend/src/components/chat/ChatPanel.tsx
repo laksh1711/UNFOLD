@@ -114,7 +114,7 @@ export function ChatDrawer({ repoId }: { repoId: string }) {
 
   return (
     <aside className="fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-[420px] flex-col border-l border-[#292A35] bg-[#101116] md:static md:z-auto md:h-full md:w-[420px] md:shrink-0">
-      <header className="flex items-center justify-between border-b border-[#292A35] px-3 py-3">
+      <header data-guide-target="chat-panel" className="flex items-center justify-between border-b border-[#292A35] px-3 py-3">
         <div>
           <div className="text-[13px] font-medium">Unfold AI</div>
           <div className="text-[11px] text-[#666978]">Repository-aware Gemma assistant</div>
@@ -128,10 +128,10 @@ export function ChatDrawer({ repoId }: { repoId: string }) {
           </button>
         </div>
       </header>
-      <div className="flex-1 space-y-3 overflow-auto p-3">
+      <div data-guide-target="chat-messages" className="flex-1 space-y-3 overflow-auto p-3">
         {rendered.length === 0 ? (
           <div className="space-y-2">
-            <p className="text-[12px] text-[#9294A3]">
+            <p data-guide-target="chat-context" className="text-[12px] text-[#9294A3]">
               Answers are grounded in this repository. Relevant snippets are sent to Google hosted Gemma.
             </p>
             {SUGGESTIONS.map((item) => (
@@ -193,6 +193,7 @@ export function ChatDrawer({ repoId }: { repoId: string }) {
         }}
       >
         <input
+          data-guide-target="chat-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about this repository"

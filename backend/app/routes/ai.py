@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -9,12 +10,16 @@ from fastapi.responses import StreamingResponse
 from app.ai.context import SYSTEM_RULES, architecture_brief, retrieve_context
 from app.ai.gemma import generate, stream_error_message, stream_generate
 from app.config import settings
-from app.models.schemas import ChatRequest, FileSummaryRequest
+from app.models.schemas import ChatRequest
 from app.services.repository_files import read_repository_text
 from app.store import store
+from app.utils.secrets import contains_secret_pattern, redact
 
 
 router = APIRouter(prefix="/api/repositories", tags=["ai"])
+logger = logging.getLogger(__name__)
+FILE_SUMMARY_MAX_SOURCE_BYTES = 16_000
+FILE_SUMMARY_SOURCE_CHARS = 4_000
 
 
 @router.post("/{repository_id}/summarize")
@@ -35,7 +40,11 @@ async def summarize_repo(repository_id: str):
 
 
 @router.post("/{repository_id}/files/{file_id}/summarize")
-async def summarize_file(repository_id: str, file_id: str, payload: FileSummaryRequest | None = None):
+async def summarize_file(repository_id: str, file_id: str):
+    logger.info(
+        "File summary generation requested",
+        extra={"repository_id": repository_id, "file_id": file_id, "model": settings.gemma_model},
+    )
     repo = _ready(repository_id)
     summaries = dict(repo.get("summaries") or {})
     if file_id in summaries:
@@ -46,29 +55,79 @@ async def summarize_file(repository_id: str, file_id: str, payload: FileSummaryR
     if not raw or not public:
         raise HTTPException(404, "File not found.")
     try:
-        content = read_repository_text(Path(repo["extract_dir"]), public["path"], max_bytes=16_000)
-    except OSError as exc:
-        raise HTTPException(500, "Repository source file is unavailable.") from exc
-    context = retrieve_context(
-        analysis,
-        public["path"],
-        selected_file_id=file_id,
-        limit=5,
-        repository_root=Path(repo["extract_dir"]),
-    )
+        content = read_repository_text(
+            Path(repo["extract_dir"]),
+            public["path"],
+            max_bytes=FILE_SUMMARY_MAX_SOURCE_BYTES,
+        )
+    except (OSError, ValueError) as exc:
+        logger.exception(
+            "Could not read source for file summary",
+            extra={"repository_id": repository_id, "file_id": file_id, "model": settings.gemma_model},
+        )
+        if isinstance(exc, FileNotFoundError):
+            raise HTTPException(404, "Repository source file is unavailable.") from exc
+        raise HTTPException(500, "Repository source file could not be read.") from exc
+    if not content.strip():
+        logger.warning(
+            "File summary source is empty",
+            extra={"repository_id": repository_id, "file_id": file_id, "model": settings.gemma_model},
+        )
+        raise HTTPException(422, "This file has no readable source content to summarize.")
+    if contains_secret_pattern(content):
+        content = redact(content)
+    try:
+        context = retrieve_context(
+            analysis,
+            public["path"],
+            selected_file_id=file_id,
+            limit=5,
+            repository_root=Path(repo["extract_dir"]),
+        )
+    except Exception as exc:
+        logger.exception(
+            "Could not prepare file summary context",
+            extra={"repository_id": repository_id, "file_id": file_id, "model": settings.gemma_model},
+        )
+        raise HTTPException(500, "Repository context could not be prepared.") from exc
     prompt = (
         f"{SYSTEM_RULES}\n\nSummarize this file for a developer exploring the repository.\n"
         "Explain its responsibilities, important symbols, imports, and who depends on it.\n"
         f"File: {public['path']}\nCategory: {public['category']}\n"
         f"Exports: {public.get('exports')}\nInternal imports: {public.get('internal_dependencies')}\n"
         f"Dependents: {public.get('dependents')}\n\n"
-        f"Source (truncated):\n{content[:4000]}\n\n"
+        f"Source excerpt (limited to {FILE_SUMMARY_SOURCE_CHARS} characters):\n"
+        f"{content[:FILE_SUMMARY_SOURCE_CHARS]}\n\n"
         f"Related files:\n{json.dumps([{k: v for k, v in item.items() if k != 'snippet'} | {'snippet': item['snippet'][:1200]} for item in context], indent=2)}"
     )
-    _ = payload
-    text = generate(prompt)
+    try:
+        text = generate(prompt)
+    except HTTPException as exc:
+        logger.warning(
+            "File summary generation failed",
+            extra={
+                "repository_id": repository_id,
+                "file_id": file_id,
+                "model": settings.gemma_model,
+                "status_code": exc.status_code,
+            },
+        )
+        raise
+    except Exception as exc:
+        logger.exception(
+            "Unexpected file summary generation failure",
+            extra={"repository_id": repository_id, "file_id": file_id, "model": settings.gemma_model},
+        )
+        raise HTTPException(502, "Gemma could not generate a summary. Please retry.") from exc
     summaries[file_id] = text
-    store.update(repository_id, summaries=summaries)
+    try:
+        store.update(repository_id, summaries=summaries)
+    except Exception as exc:
+        logger.exception(
+            "Could not save generated file summary",
+            extra={"repository_id": repository_id, "file_id": file_id, "model": settings.gemma_model},
+        )
+        raise HTTPException(500, "The summary was generated but could not be saved. Please retry.") from exc
     return {"summary": text, "cached": False, "model": settings.gemma_model}
 
 
