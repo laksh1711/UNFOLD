@@ -82,6 +82,7 @@ Instead of manually navigating file after file, UNFOLD analyzes the repository a
 </div>
 
 - ZIP-based repository upload.
+- Import public repositories from GitHub URLs.
 - Automated file scanning and classification.
 - Programming language and framework detection.
 - Entry-point identification.
@@ -522,7 +523,7 @@ UNFOLD/
 ### 01 — Clone the repository
 
 ```bash
-git clone https://github.com/Adihtya/UNFOLD.git
+git clone https://github.com/DevdattaRane/UNFOLD.git
 cd UNFOLD
 ```
 
@@ -531,6 +532,7 @@ cd UNFOLD
 ```bash
 cd backend
 
+cp .env.example .env
 python3 -m venv .venv
 source .venv/bin/activate
 
@@ -539,13 +541,13 @@ pip install -r requirements.txt
 
 ### 03 — Configure environment variables
 
-Create a `.env` file inside `backend/`.
+The backend reads `backend/.env`. The settings in `backend/.env.example` include the GitHub request timeout and local host, port, and CORS defaults. `GEMINI_API_KEY` is optional for static analysis and GitHub imports; it is only required for hosted AI functionality.
 
 ```env
 GEMINI_API_KEY=your_google_ai_api_key
 ```
 
-The API key is optional for core analysis and required for hosted AI functionality.
+For local development, leave `DATABASE_URL` empty to use in-memory repository state and local source files.
 
 ### 04 — Start the backend
 
@@ -573,6 +575,7 @@ Open another terminal:
 
 ```bash
 cd frontend
+cp .env.example .env
 npm install
 npm run dev
 ```
@@ -582,6 +585,10 @@ Open the Vite development URL, usually:
 ```text
 http://localhost:5173
 ```
+
+Leave `VITE_API_BASE_URL` empty for the local Vite proxy, which forwards `/api` requests to `http://127.0.0.1:8000`. If the backend runs on a different host or port, set `VITE_API_BASE_URL` in `frontend/.env` to that backend's base URL and include the frontend origin in backend `CORS_ORIGINS`. In a same-origin deployment, the default empty API base uses the deployed `/api` routes.
+
+GitHub imports run from the backend and require outbound HTTPS/DNS access to `api.github.com` and `codeload.github.com`; no GitHub token is needed for public repositories. The backend's default per-request timeout is 120 seconds (`GITHUB_REQUEST_TIMEOUT_SECONDS`). Python's standard URL client honors `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY` when supplied by the local environment. The importer does not automatically retry failed requests.
 
 <div align="center">
 
@@ -619,10 +626,10 @@ The lightweight parser discovers supported ES module imports, re-exports, Common
 
 | Area | Current Status |
 |:---|:---|
-| Repository input | ZIP upload and bundled sample |
+| Repository input | ZIP upload, public GitHub URLs, and bundled sample |
 | Runtime call graph | Not implemented |
 | Dynamic module resolution | Limited |
-| Persistence | Temporary in-memory storage |
+| Persistence | Local mode uses in-memory metadata; deployments can use PostgreSQL and private Vercel Blob storage |
 | Authentication | Not implemented |
 | AI integration | Optional hosted Google service |
 | Dependency analysis | Primarily Python and JS/TS |
@@ -633,14 +640,12 @@ AI features may send selected repository context to Google's hosted AI service. 
 
 <h2 align="center">✦ ROADMAP</h2>
 
-- [ ] Persistent repository storage.
-- [ ] GitHub repository URL ingestion.
+- [ ] Authentication and user management.
 - [ ] Additional language analyzers.
 - [ ] More advanced dependency resolution.
 - [ ] Function-level relationship analysis.
 - [ ] Architecture comparison between versions.
 - [ ] Exportable architecture reports.
-- [ ] Authentication and user management.
 - [ ] Expanded testing and security validation.
 
 ---

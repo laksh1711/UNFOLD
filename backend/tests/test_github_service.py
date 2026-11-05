@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 import tempfile
+import socket
 import urllib.error
 from pathlib import Path
 from unittest.mock import Mock, call, patch
@@ -127,6 +128,16 @@ class GitHubResponseTests(unittest.TestCase):
         with patch("app.services.github_service.urllib.request.build_opener", return_value=response):
             with self.assertRaisesRegex(GitHubImportError, "timed out"):
                 _github_api_json("https://api.github.com/repos/owner/repository")
+
+    def test_reports_dns_failures_without_claiming_github_is_down(self) -> None:
+        response = Mock()
+        response.open.side_effect = urllib.error.URLError(socket.gaierror("name resolution failed"))
+        with patch("app.services.github_service.urllib.request.build_opener", return_value=response):
+            with self.assertLogs("app.services.github_service", level="WARNING") as logs:
+                with self.assertRaisesRegex(GitHubImportError, "resolve GitHub's hostname"):
+                    _github_api_json("https://api.github.com/repos/owner/repository")
+
+        self.assertIn("name resolution failed", "\n".join(logs.output))
 
 
 class GitHubRepositoryContentTests(unittest.TestCase):

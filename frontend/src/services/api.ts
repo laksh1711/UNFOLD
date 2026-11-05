@@ -14,7 +14,17 @@ const BLOB_UPLOAD_URL = import.meta.env.VITE_BLOB_UPLOAD_URL ?? "";
 export const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
 
 const json = async <T>(response: Response | Promise<Response>): Promise<T> => {
-  const resolved = await response;
+  let resolved: Response;
+  try {
+    resolved = await response;
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        "Cannot reach the Unfold backend. Check that it is running and that VITE_API_BASE_URL is configured correctly.",
+      );
+    }
+    throw error;
+  }
   if (!resolved.ok) {
     const responseText = await resolved.text();
     let body: { detail?: unknown; message?: unknown } = {};

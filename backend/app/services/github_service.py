@@ -4,6 +4,8 @@ import json
 import logging
 import os
 import re
+import socket
+import ssl
 import tempfile
 import urllib.error
 import urllib.request
@@ -113,23 +115,43 @@ def import_github_repository(
         return
     extract_dir = Path(repo["extract_dir"])
     store.update(repository_id, status="analyzing", stage="fetching", error=None)
+    phase = "repository metadata lookup"
     try:
         metadata = _get_repository_metadata(owner, repository)
         ref = metadata.get("default_branch")
         if ref_path:
+            phase = "branch or tag lookup"
             ref = _resolve_ref(owner, repository, ref_path)
         if not isinstance(ref, str) or not ref:
             raise GitHubImportError("GitHub did not report a default branch for this repository.")
 
+        phase = "archive download"
         with tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b") as archive:
             _download_archive(owner, repository, ref, archive)
             archive.seek(0)
             store.update(repository_id, stage="extracting")
-            extract_zip(
-                UploadFile(filename=f"{repository}.zip", file=archive),
-                extract_dir,
-            )
+            phase = "archive extraction"
+            try:
+                extract_zip(
+                    UploadFile(filename=f"{repository}.zip", file=archive),
+                    extract_dir,
+                )
+            except HTTPException as exc:
+                logger.warning(
+                    "GitHub archive extraction failed for %s/%s (HTTP %s): %s",
+                    owner,
+                    repository,
+                    exc.status_code,
+                    exc.detail,
+                )
+                detail = exc.detail
+                if "no supported source" in detail.lower() or "archive is empty" in detail.lower():
+                    message = f"GitHub repository content is empty or unsupported: {detail}"
+                else:
+                    message = f"GitHub archive extraction failed: {detail}"
+                raise GitHubImportError(message) from exc
 
+        phase = "repository scan"
         has_supported_files, has_files = _scan_for_supported_files(extract_dir)
         if not has_files:
             store.update(
@@ -150,6 +172,7 @@ def import_github_repository(
             remove_tree(extract_dir.parent)
             return
 
+        phase = "static analysis and graph generation"
         run_analysis(repository_id)
         result = store.get(repository_id)
         if result and result["status"] != "ready":
@@ -161,17 +184,30 @@ def import_github_repository(
                 result.get("error") or "unknown analysis error",
             )
     except GitHubImportError as exc:
-        logger.warning("GitHub import failed for %s/%s: %s", owner, repository, exc)
+        logger.warning(
+            "GitHub import failed during %s for %s/%s: %s",
+            phase,
+            owner,
+            repository,
+            exc,
+        )
         _fail_import(repository_id, extract_dir, str(exc))
     except HTTPException as exc:
-        logger.warning("GitHub import failed for %s/%s: %s", owner, repository, exc.detail)
-        _fail_import(repository_id, extract_dir, str(exc.detail))
+        logger.warning(
+            "GitHub import failed during %s for %s/%s (HTTP %s): %s",
+            phase,
+            owner,
+            repository,
+            exc.status_code,
+            exc.detail,
+        )
+        _fail_import(repository_id, extract_dir, f"{phase.capitalize()} failed: {exc.detail}")
     except Exception:
-        logger.exception("GitHub repository import failed for %s/%s", owner, repository)
+        logger.exception("GitHub import failed during %s for %s/%s", phase, owner, repository)
         _fail_import(
             repository_id,
             extract_dir,
-            "An unexpected error occurred while importing this GitHub repository. Try again later.",
+            f"{phase.capitalize()} failed. Check the backend logs for details.",
         )
 
 
@@ -215,6 +251,8 @@ def _github_api_json(url: str, not_found_ok: bool = False) -> dict | None:
         if exc.code == 404:
             if not_found_ok:
                 return None
+        _log_github_http_error("API request", exc, error_body)
+        if exc.code == 404:
             raise GitHubImportError(
                 "GitHub repository not found or private/inaccessible. Public repositories are supported."
             ) from exc
@@ -230,12 +268,13 @@ def _github_api_json(url: str, not_found_ok: bool = False) -> dict | None:
             raise GitHubImportError(f"GitHub is temporarily unavailable (HTTP {exc.code}).") from exc
         raise GitHubImportError(f"GitHub rejected the repository request (HTTP {exc.code}).") from exc
     except TimeoutError as exc:
+        logger.warning("GitHub API request timed out", exc_info=True)
         raise GitHubImportError("The request to GitHub timed out. Try again later.") from exc
     except urllib.error.URLError as exc:
-        if isinstance(exc.reason, TimeoutError):
-            raise GitHubImportError("The request to GitHub timed out. Try again later.") from exc
-        raise GitHubImportError("Could not connect to GitHub. Check your connection and try again.") from exc
+        _log_github_network_error("API request", exc)
+        raise GitHubImportError(_network_failure_message(exc, "GitHub API request")) from exc
     except (OSError, ValueError) as exc:
+        logger.exception("GitHub API response could not be read or decoded")
         raise GitHubImportError("GitHub returned an invalid response. Try again later.") from exc
     if not isinstance(payload, dict):
         raise GitHubImportError("GitHub returned an invalid response.")
@@ -276,6 +315,7 @@ def _download_archive(owner: str, repository: str, ref: str, destination) -> Non
                 destination.write(chunk)
     except urllib.error.HTTPError as exc:
         error_body = _read_http_error(exc)
+        _log_github_http_error("archive download", exc, error_body)
         if exc.code == 404:
             raise GitHubImportError(
                 "GitHub returned no archive for the selected branch. Confirm the repository is accessible."
@@ -290,15 +330,51 @@ def _download_archive(owner: str, repository: str, ref: str, destination) -> Non
             raise GitHubImportError(f"GitHub is temporarily unavailable (HTTP {exc.code}).") from exc
         raise GitHubImportError(f"GitHub could not provide this repository archive (HTTP {exc.code}).") from exc
     except TimeoutError as exc:
+        logger.warning("GitHub archive download timed out", exc_info=True)
         raise GitHubImportError("The GitHub archive download timed out. Try again later.") from exc
     except urllib.error.URLError as exc:
-        if isinstance(exc.reason, TimeoutError):
-            raise GitHubImportError("The GitHub archive download timed out. Try again later.") from exc
-        raise GitHubImportError("Could not connect to GitHub to download this repository.") from exc
+        _log_github_network_error("archive download", exc)
+        raise GitHubImportError(_network_failure_message(exc, "GitHub archive download")) from exc
     except OSError as exc:
+        logger.exception("GitHub archive download was interrupted")
         raise GitHubImportError("A network error interrupted the GitHub archive download.") from exc
     if destination.tell() == 0:
         raise GitHubImportError("GitHub returned an empty repository archive.")
+
+
+def _log_github_http_error(operation: str, error: urllib.error.HTTPError, body: str) -> None:
+    headers = error.headers or {}
+    logger.warning(
+        "GitHub %s returned HTTP %s (request_id=%s, rate_limit_remaining=%s, retry_after=%s, body=%s)",
+        operation,
+        error.code,
+        headers.get("X-GitHub-Request-Id"),
+        headers.get("X-RateLimit-Remaining"),
+        headers.get("Retry-After"),
+        body[:1000],
+    )
+
+
+def _log_github_network_error(operation: str, error: urllib.error.URLError) -> None:
+    reason = error.reason
+    logger.warning(
+        "GitHub %s failed before receiving an HTTP response (%s: %s)",
+        operation,
+        type(reason).__name__,
+        reason,
+        exc_info=True,
+    )
+
+
+def _network_failure_message(error: urllib.error.URLError, operation: str) -> str:
+    reason = error.reason
+    if isinstance(reason, (TimeoutError, socket.timeout)):
+        return f"The {operation} timed out. Check the connection and try again."
+    if isinstance(reason, socket.gaierror):
+        return "Could not resolve GitHub's hostname. Check DNS and try again."
+    if isinstance(reason, ssl.SSLError):
+        return "The secure connection to GitHub failed. Check the network or proxy configuration."
+    return f"Could not connect for the {operation}. Check internet, DNS, proxy, or firewall settings."
 
 
 def _read_http_error(error: urllib.error.HTTPError) -> str:
@@ -333,7 +409,6 @@ def _scan_for_supported_files(root: Path) -> tuple[bool, bool]:
 def _fail_import(repository_id: str, extract_dir: Path, message: str) -> None:
     try:
         remove_tree(extract_dir.parent)
-    except OSError as exc:
+    except OSError:
         logger.exception("Could not clean failed GitHub import files for repository %s", repository_id)
-        message = f"{message} Temporary files could not be fully removed: {exc}"
     store.update(repository_id, status="failed", stage="failed", error=message)

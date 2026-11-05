@@ -86,13 +86,13 @@ def run_analysis(repo_id: str) -> None:
                     remove_tree(root.parent)
                 except OSError:
                     logger.warning("Could not remove temporary source files for repository %s", repo_id)
-        except Exception as exc:  # noqa: BLE001 - surface analysis failures to the client
-            error = str(exc)
+        except Exception:  # noqa: BLE001 - surface analysis failures to the client
+            logger.exception("Repository analysis failed for repository %s", repo_id)
+            error = "Static analysis failed. Check the backend logs for details."
             try:
                 remove_tree(root.parent)
-            except OSError as cleanup_error:
+            except OSError:
                 logger.exception("Could not clean failed analysis files for repository %s", repo_id)
-                error = f"{error} Temporary files could not be fully removed: {cleanup_error}"
             store.update(repo_id, status="failed", stage="failed", error=error)
 
 
