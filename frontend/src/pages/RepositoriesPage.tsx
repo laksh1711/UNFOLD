@@ -33,37 +33,37 @@ export function RepositoriesPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#090A0D] px-6 py-8">
+    <div className="min-h-screen bg-bg px-6 py-8">
       <div className="mx-auto max-w-4xl">
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-semibold">Repositories</h1>
-            <p className="text-sm text-[#9294A3]">Session-local analyzed archives.</p>
+            <h1 className="text-xl font-semibold text-text">Repositories</h1>
+            <p className="text-sm text-muted">Session-local analyzed archives.</p>
           </div>
-          <button onClick={() => navigate("/")} className="rounded-md bg-[#A78BFA] px-3 py-1.5 text-sm text-[#090A0D]">
+          <button onClick={() => navigate("/")} className="rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-hover">
             Upload another
           </button>
         </div>
-        {error ? <p role="alert" className="mb-3 text-[12px] text-[#FB7185]">{error}</p> : null}
+        {error ? <p role="alert" className="mb-3 text-[12px] text-danger">{error}</p> : null}
         <div className="space-y-2">
           {repos.map((repo) => (
-            <div key={repo.id} className="flex items-center justify-between rounded-xl border border-[#292A35] bg-[#14151B] px-4 py-3">
+            <div key={repo.id} className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-3 shadow-card">
               <div>
-                <div>{repo.name}</div>
-                <div className="font-mono text-[11px] text-[#666978]">
+                <div className="font-medium text-text">{repo.name}</div>
+                <div className="text-[12px] text-subtle">
                   {new Date(repo.created_at).toLocaleString()} · {repo.language || "—"} · {repo.file_count} files ·{" "}
                   {repo.status}
                 </div>
               </div>
               <div className="flex gap-2 text-[12px]">
                 <button
-                  className="text-[#67E8F9]"
+                  className="text-accent hover:underline"
                   onClick={() => repo.status === "ready" && navigate(`/r/${repo.id}/graph`)}
                 >
                   Open
                 </button>
                 <button
-                  className="text-[#FBBF24]"
+                  className="text-warning hover:underline"
                   disabled={busyId === repo.id}
                   onClick={async () => {
                     setBusyId(repo.id);
@@ -80,7 +80,7 @@ export function RepositoriesPage() {
                   {busyId === repo.id ? "Working…" : "Reanalyze"}
                 </button>
                 <button
-                  className="text-[#FB7185]"
+                  className="text-danger hover:underline"
                   disabled={busyId === repo.id}
                   onClick={async () => {
                     setBusyId(repo.id);
@@ -100,7 +100,7 @@ export function RepositoriesPage() {
             </div>
           ))}
           {!repos.length && !error ? (
-            <div className="rounded-xl border border-[#292A35] bg-[#14151B] p-5 text-[13px] text-[#9294A3]">
+            <div className="rounded-card border border-border bg-surface p-5 text-[13px] text-muted shadow-card">
               No repositories yet. Upload a ZIP archive or load the HelixBoard demo.
             </div>
           ) : null}

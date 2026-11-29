@@ -3,47 +3,37 @@ import type { FileNodeData } from "../../types";
 
 export function FileNode({ data, selected }: NodeProps) {
   const node = data as FileNodeData;
-  const color = node.color || "#A78BFA";
+  const category = node.category.toLowerCase();
+  const typeClass = category.includes("component")
+    ? "file-node-type-component"
+    : category.includes("page") || category.includes("route")
+      ? "file-node-type-page"
+      : category.includes("api")
+        ? "file-node-type-api"
+        : category.includes("config")
+          ? "file-node-type-config"
+          : category.includes("style")
+            ? "file-node-type-style"
+            : "file-node-type-other";
+
   return (
     <div
-      className="w-[228px] rounded-lg border bg-[#14151B]/95 px-3 py-2.5 shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
-      style={{
-        borderColor: selected ? color : "#292A35",
-        boxShadow: selected ? `0 0 0 1px ${color}, 0 0 18px ${color}33` : undefined,
-      }}
+      className={`file-node ${typeClass} w-[220px] px-3 py-2.5 ${selected ? "is-selected" : ""}`}
+      title={node.path}
     >
-      <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-0" style={{ background: color }} />
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate font-mono text-[13px] text-[#E8E9F0]">{node.name}</div>
-          <div className="truncate font-mono text-[10px] text-[#666978]">{node.path}</div>
+      <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-0" />
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 truncate text-[13px] font-medium text-text" title={node.name}>
+          {node.name}
         </div>
-        <span
-          className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide"
-          style={{ color, background: `${color}22`, border: `1px solid ${color}55` }}
-        >
+        <span className="file-node-badge shrink-0 rounded-pill border px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide">
           {node.category}
         </span>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-1.5">
-        <Metric label="LOC" value={String(node.linesOfCode)} />
-        <Metric label="Deps" value={String(node.dependencyCount)} />
-        <Metric label="Rank" value={String(node.rank)} />
+      <div className="mt-1 truncate text-[11px] text-muted">
+        {node.linesOfCode} LOC · {node.dependencyCount} internal imports
       </div>
-      <div className="mt-2 flex items-center justify-between text-[10px] text-[#666978]">
-        <span className="uppercase tracking-wide">{node.status}</span>
-        <span className="h-1.5 w-1.5 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
-      </div>
-      <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-0" style={{ background: color }} />
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded border border-[#292A35] bg-[#101116] px-1.5 py-1">
-      <div className="font-mono text-[11px] text-[#E8E9F0]">{value}</div>
-      <div className="text-[8px] uppercase tracking-wider text-[#666978]">{label}</div>
+      <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-0" />
     </div>
   );
 }

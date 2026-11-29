@@ -1,143 +1,172 @@
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
 import { api } from "../../services/api";
 import { useAppStore } from "../../store/useAppStore";
 
 export function NodeDetails({ repoId }: { repoId: string }) {
   const selectedFileId = useAppStore((s) => s.selectedFileId);
+  if (!selectedFileId) {
+    return (
+      <div className="grid min-h-48 place-items-center rounded-card border border-dashed border-border bg-surface-muted p-5 text-center">
+        <div>
+          <h2 className="text-sm font-semibold text-text">Select a file to explore</h2>
+          <p className="mt-1 text-[13px] text-muted">Choose a node in the graph to view its imports, exports, and summary.</p>
+        </div>
+      </div>
+    );
+  }
+  return <SelectedFileDetails key={`${repoId}:${selectedFileId}`} repoId={repoId} fileId={selectedFileId} />;
+}
+
+function SelectedFileDetails({ repoId, fileId }: { repoId: string; fileId: string }) {
   const selectedFile = useAppStore((s) => s.selectedFile);
   const setSelectedFile = useAppStore((s) => s.setSelectedFile);
-  const setSelectedFileId = useAppStore((s) => s.setSelectedFileId);
   const setExplorerOpen = useAppStore((s) => s.setExplorerOpen);
-  const [summary, setSummary] = useState<string>("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [viewState, setViewState] = useState({
+    summary: "",
+    busy: false,
+    error: "",
+    loading: true,
+  });
   const requestId = useRef(0);
   const summaryInFlight = useRef(false);
 
   useEffect(() => {
-    if (!selectedFileId) return;
-    const currentRequestId = ++requestId.current;
     let active = true;
-    summaryInFlight.current = false;
-    setSummary("");
-    setError("");
-    setBusy(false);
     api
-      .file(repoId, selectedFileId)
+      .file(repoId, fileId)
       .then((file) => {
         if (!active) return;
         setSelectedFile(file);
-        setSummary(file.summary || "");
+        setViewState({
+          summary: file.summary || "",
+          busy: false,
+          error: "",
+          loading: false,
+        });
       })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : "Could not load file details.");
+        if (active) {
+          setViewState({
+            summary: "",
+            busy: false,
+            error: err instanceof Error ? err.message : "Could not load file details.",
+            loading: false,
+          });
+        }
       });
     return () => {
       active = false;
-      if (requestId.current === currentRequestId) requestId.current++;
     };
-  }, [repoId, selectedFileId, setSelectedFile]);
+  }, [fileId, repoId, setSelectedFile]);
 
-  if (!selectedFileId || !selectedFile || selectedFile.id !== selectedFileId) return null;
+  const file = selectedFile?.id === fileId ? selectedFile : null;
+  if (!file) {
+    return (
+      <div role={viewState.error ? "alert" : "status"} className={`grid min-h-48 place-items-center text-[13px] ${viewState.error ? "text-danger" : "text-muted"}`}>
+        {viewState.error || (viewState.loading ? "Loading file details…" : "File details are unavailable.")}
+      </div>
+    );
+  }
 
   async function summarize() {
-    if (!selectedFileId || summaryInFlight.current) return;
-    const fileId = selectedFileId;
+    if (summaryInFlight.current) return;
     const currentRequestId = ++requestId.current;
     summaryInFlight.current = true;
-    setBusy(true);
-    setError("");
+    setViewState((current) => ({ ...current, busy: true, error: "" }));
     try {
       const result = await api.summarizeFile(repoId, fileId);
-      if (requestId.current === currentRequestId) setSummary(result.summary);
+      if (requestId.current === currentRequestId) {
+        setViewState((current) => ({ ...current, summary: result.summary }));
+      }
     } catch (err) {
       if (requestId.current === currentRequestId) {
-        setError(err instanceof Error ? err.message : "Summary generation failed. Please try again.");
+        setViewState((current) => ({
+          ...current,
+          error: err instanceof Error ? err.message : "Summary generation failed. Please try again.",
+        }));
       }
     } finally {
       if (requestId.current === currentRequestId) {
         summaryInFlight.current = false;
-        setBusy(false);
+        setViewState((current) => ({ ...current, busy: false }));
       }
     }
   }
 
   return (
-    <aside data-guide-target="details-file" className="pointer-events-auto flex h-[min(72vh,640px)] w-[340px] flex-col overflow-hidden rounded-xl border border-[#292A35] bg-[#14151B]/95 shadow-[0_16px_50px_rgba(0,0,0,0.5)]">
-      <header className="flex items-start justify-between border-b border-[#292A35] px-3 py-2.5">
+    <section data-guide-target="details-file" className="space-y-4">
+      <header className="border-b border-border pb-3">
         <div className="min-w-0">
-          <div className="truncate font-medium">{selectedFile.name}</div>
-          <div className="truncate font-mono text-[11px] text-[#666978]">{selectedFile.path}</div>
+          <div className="truncate text-[15px] font-semibold text-text">{file.name}</div>
+          <div className="truncate font-mono text-[11px] text-subtle">{file.path}</div>
         </div>
-        <button aria-label="Close file details" onClick={() => setSelectedFileId(null)} className="text-[#666978] hover:text-white">
-          <X size={16} />
-        </button>
       </header>
-      <div className="flex-1 space-y-3 overflow-auto p-3 text-[12px]">
+      <div className="space-y-4 text-[13px]">
         <div data-guide-target="details-stats" className="grid grid-cols-2 gap-2">
-          <Meta label="Type" value={selectedFile.category} />
-          <Meta label="LOC" value={String(selectedFile.lines_of_code)} />
-          <Meta label="Imports" value={String(selectedFile.import_count)} />
-          <Meta label="Rank" value={String(selectedFile.rank)} />
+          <Meta label="Type" value={file.category} />
+          <Meta label="Lines of code" value={String(file.lines_of_code)} />
+          <Meta label="Internal imports" value={String(file.internal_dependencies.length)} hint="Imports resolved to files inside this repository" />
+          <Meta label="External imports" value={String(file.external_dependencies.length)} hint="Imports resolved outside this repository" />
+          <Meta label="Connection rank" value={String(file.rank)} hint="Higher rank means this file is more connected in the dependency graph" />
         </div>
-        {selectedFile.is_entry ? (
-          <p className="rounded border border-[#60A5FA55] bg-[#60A5FA15] px-2 py-1 text-[#60A5FA]">
+        {file.is_entry ? (
+          <p className="rounded-control border border-file-page-border bg-file-page-bg px-2.5 py-2 text-file-page">
             Likely entry point
           </p>
         ) : null}
         <div data-guide-target="details-imports">
-          <Section title="Imports" items={selectedFile.internal_dependencies} />
+          <Section title="Internal imports" items={file.internal_dependencies} />
         </div>
-        <Section title="Dependents" items={selectedFile.dependents} />
-        <Section title="External" items={selectedFile.external_dependencies} />
+        <Section title="Dependents" items={file.dependents} />
+        <Section title="External imports" items={file.external_dependencies} />
         <div data-guide-target="details-exports">
-          <Section title="Exports" items={selectedFile.exports} />
+          <Section title="Exports" items={file.exports} />
         </div>
-        {selectedFile.parse_error ? <p className="text-[#FB7185]">{selectedFile.parse_error}</p> : null}
-        <div data-guide-target="details-summary">
-          <div className="mb-1 flex items-center justify-between">
-            <h3 className="text-[10px] uppercase tracking-wider text-[#666978]">AI summary</h3>
+        {file.parse_error ? <p role="alert" className="text-danger">{file.parse_error}</p> : null}
+        <div data-guide-target="details-summary" className="rounded-card border border-border bg-surface p-3">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <h3 className="text-[12px] font-semibold text-text">AI summary</h3>
             <button
+              type="button"
               onClick={summarize}
-              className="text-[11px] text-[#A78BFA]"
-              disabled={busy}
-              aria-busy={busy}
+              className="rounded-control px-2 py-1 text-[12px] font-medium text-accent hover:bg-accent-soft"
+              disabled={viewState.busy}
+              aria-busy={viewState.busy}
             >
-              {busy ? "Generating…" : summary ? "Refresh" : "Generate with Gemma"}
+              {viewState.busy ? "Generating…" : viewState.summary ? "Refresh" : "Generate with Gemma"}
             </button>
           </div>
-          <p aria-live="polite" className="whitespace-pre-wrap text-[#9294A3]">
-            {summary || "Not generated yet."}
+          <p aria-live="polite" className="whitespace-pre-wrap text-text-muted">
+            {viewState.summary || "Not generated yet."}
           </p>
-          {error ? (
-            <p role="alert" className="mt-1 text-[#FB7185]">
-              {error}
-            </p>
-          ) : null}
+          {viewState.error ? <p role="alert" className="mt-1 text-danger">{viewState.error}</p> : null}
         </div>
-        {selectedFile.content ? (
-          <pre className="max-h-40 overflow-auto rounded border border-[#292A35] bg-[#101116] p-2 font-mono text-[10px] text-[#9294A3]">
-            {selectedFile.content.slice(0, 1200)}
-          </pre>
+        {file.content ? (
+          <div>
+            <h3 className="mb-1 text-[12px] font-semibold text-text">Code preview</h3>
+            <pre className="max-h-48 overflow-auto rounded-control border border-border bg-surface-muted p-3 font-mono text-[11px] leading-5 text-text-muted">
+              {file.content.slice(0, 1200)}
+            </pre>
+          </div>
         ) : null}
       </div>
       <button
         data-guide-target="details-code-viewer"
-        className="border-t border-[#292A35] px-3 py-2 text-left text-[12px] text-[#67E8F9]"
+        type="button"
+        className="w-full rounded-control border border-border bg-surface px-3 py-2 text-left text-[13px] font-medium text-accent hover:border-accent/40 hover:bg-accent-soft"
         onClick={() => setExplorerOpen(true)}
       >
         Open in code viewer
       </button>
-    </aside>
+    </section>
   );
 }
 
-function Meta({ label, value }: { label: string; value: string }) {
+function Meta({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded border border-[#292A35] bg-[#101116] px-2 py-1.5">
-      <div className="text-[9px] uppercase tracking-wider text-[#666978]">{label}</div>
-      <div className="font-mono">{value}</div>
+    <div className="rounded-control border border-border bg-surface-muted px-2.5 py-2" title={hint}>
+      <div className="text-[10px] uppercase tracking-wider text-subtle">{label}</div>
+      <div className="text-text">{value}</div>
     </div>
   );
 }
@@ -145,11 +174,11 @@ function Meta({ label, value }: { label: string; value: string }) {
 function Section({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
-      <h3 className="mb-1 text-[10px] uppercase tracking-wider text-[#666978]">{title}</h3>
+      <h3 className="mb-1 text-[12px] font-semibold text-text">{title}</h3>
       {items.length === 0 ? (
-        <p className="text-[#666978]">None observed.</p>
+        <p className="text-muted">None observed.</p>
       ) : (
-        <ul className="space-y-0.5 font-mono text-[11px] text-[#9294A3]">
+        <ul className="space-y-1 font-mono text-[11px] text-text-muted">
           {items.slice(0, 12).map((item) => (
             <li key={item} className="truncate">
               {item}

@@ -1,8 +1,8 @@
 import dagre from "dagre";
 import type { Edge, Node } from "@xyflow/react";
 
-const NODE_WIDTH = 236;
-const NODE_HEIGHT = 118;
+const NODE_WIDTH = 220;
+const NODE_HEIGHT = 82;
 
 export function layoutGraph(nodes: Node[], edges: Edge[], rankdir: "TB" | "LR" = "LR") {
   const graph = new dagre.graphlib.Graph();

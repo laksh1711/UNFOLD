@@ -58,36 +58,37 @@ export function CodeExplorer({ repoId }: { repoId: string }) {
     const q = query.toLowerCase();
     return files.filter((file) => file.path.toLowerCase().includes(q));
   }, [files, query]);
+  const contentFile = files.find((file) => file.id === contentFileId);
 
   return (
-    <aside className="fixed inset-0 z-40 flex h-screen w-full border-l border-[#292A35] bg-[#101116] sm:static sm:h-full sm:w-[min(46vw,720px)] sm:shrink-0">
-      <div className="flex w-[min(40vw,240px)] shrink-0 flex-col border-r border-[#292A35] sm:w-[240px]">
-        <div className="flex items-center justify-between px-3 py-2 text-[12px] text-[#9294A3]">
+    <div className="flex min-h-0 flex-1 bg-surface">
+      <div className="flex w-[38%] min-w-[120px] max-w-[190px] shrink-0 flex-col border-r border-border">
+        <div className="flex items-center justify-between px-3 py-2 text-[12px] font-medium text-text">
           Explorer
-          <button aria-label="Close code explorer" onClick={() => setExplorerOpen(false)}>
+          <button type="button" aria-label="Close code viewer" onClick={() => setExplorerOpen(false)} className="rounded-control p-1 text-muted hover:bg-surface-muted hover:text-text">
             <X size={14} />
           </button>
         </div>
         <div className="px-2 pb-2">
-          <label className="flex items-center gap-1 rounded border border-[#292A35] bg-[#14151B] px-2">
-            <Search size={12} className="text-[#666978]" />
+          <label className="flex items-center gap-1 rounded-control border border-border bg-surface px-2">
+            <Search size={12} className="text-subtle" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full bg-transparent py-1 text-[12px] outline-none"
+              className="w-full min-w-0 bg-transparent py-1 text-[12px] text-text outline-none placeholder:text-subtle"
               placeholder="Search files"
             />
           </label>
         </div>
-        <div className="flex-1 overflow-auto px-2 pb-3 text-[12px]">
-          {error ? <p role="alert" className="px-2 py-2 text-[11px] text-[#FB7185]">{error}</p> : null}
+        <div className="min-h-0 flex-1 overflow-auto px-2 pb-3 text-[12px]">
+          {error ? <p role="alert" className="px-2 py-2 text-[11px] text-danger">{error}</p> : null}
           {query ? (
             filtered.map((file) => (
               <button
                 key={file.id}
                 onClick={() => setSelectedFileId(file.id)}
-                className={`block w-full truncate rounded px-2 py-1 text-left font-mono ${
-                  file.id === selectedFileId ? "bg-[#191A22] text-[#67E8F9]" : "text-[#9294A3]"
+                className={`block w-full truncate rounded-control px-2 py-1 text-left font-mono ${
+                  file.id === selectedFileId ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-muted"
                 }`}
               >
                 {file.path}
@@ -99,20 +100,20 @@ export function CodeExplorer({ repoId }: { repoId: string }) {
         </div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="border-b border-[#292A35] px-3 py-2 font-mono text-[12px] text-[#9294A3]">
-          {selectedFile?.path || "Select a file"}
+        <div className="truncate border-b border-border bg-surface px-3 py-2 font-mono text-[11px] text-muted">
+          {selectedFile?.path || contentFile?.path || "Select a file"}
         </div>
         <div className="min-h-0 flex-1">
           <Editor
             height="100%"
-            theme="vs-dark"
+            theme="vs"
             language={languageFor(selectedFile?.extension || "")}
             value={contentFileId === selectedFileId ? content : ""}
             options={{ readOnly: true, minimap: { enabled: false }, fontSize: 12, scrollBeyondLastLine: false }}
           />
         </div>
       </div>
-    </aside>
+    </div>
   );
 }
 
@@ -129,8 +130,8 @@ function Tree({
     return (
       <button
         onClick={() => tree.id && onSelect(tree.id)}
-        className={`block w-full truncate rounded px-2 py-0.5 text-left font-mono ${
-          tree.id === selected ? "bg-[#191A22] text-[#67E8F9]" : "text-[#9294A3]"
+        className={`block w-full truncate rounded-control px-2 py-0.5 text-left font-mono ${
+          tree.id === selected ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-muted"
         }`}
       >
         {tree.name}
@@ -155,7 +156,7 @@ function Folder({
   return (
     <div>
       <button
-        className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[#E8E9F0]"
+        className="flex w-full items-center gap-1 rounded-control px-1 py-1 text-left text-text hover:bg-surface-muted"
         style={{ paddingLeft: depth * 8 }}
         onClick={() => setOpen((v) => !v)}
       >
@@ -172,7 +173,7 @@ function Folder({
                 onClick={() => child.id && onSelect(child.id)}
                 style={{ paddingLeft: (depth + 1) * 14 }}
                 className={`block w-full truncate py-0.5 text-left font-mono ${
-                  child.id === selected ? "text-[#67E8F9]" : "text-[#9294A3]"
+                  child.id === selected ? "text-accent" : "text-muted hover:bg-surface-muted"
                 }`}
               >
                 {child.name}

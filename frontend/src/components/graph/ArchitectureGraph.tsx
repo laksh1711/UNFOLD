@@ -1,5 +1,6 @@
 import {
   Background,
+  BackgroundVariant,
   Controls,
   MiniMap,
   ReactFlow,
@@ -19,16 +20,9 @@ import { FileNode } from "./FileNode";
 import { layoutGraph } from "./layout";
 import { StatsBar } from "./StatsBar";
 import { TypeFilters } from "./TypeFilters";
-import { NodeDetails } from "./NodeDetails";
 
 const nodeTypes = { fileNode: FileNode };
 const TYPE_FILTERS_COLLAPSED_KEY = "unfold:graph-type-filters-collapsed";
-
-const EDGE_COLORS: Record<string, string> = {
-  imports: "#60A5FA",
-  extends: "#A78BFA",
-  reexport: "#67E8F9",
-};
 
 export function ArchitectureGraph({
   repoId,
@@ -41,12 +35,16 @@ export function ArchitectureGraph({
 }) {
   const hidden = useAppStore((s) => s.hiddenCategories);
   const selectedFileId = useAppStore((s) => s.selectedFileId);
+  const chatOpen = useAppStore((s) => s.chatOpen);
+  const explorerOpen = useAppStore((s) => s.explorerOpen);
   const setSelectedFileId = useAppStore((s) => s.setSelectedFileId);
   const resetFilters = useAppStore((s) => s.resetFilters);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
+  const [showIsolated, setShowIsolated] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem(TYPE_FILTERS_COLLAPSED_KEY) === "true";
@@ -72,7 +70,8 @@ export function ArchitectureGraph({
     const edges = graph.edges.map((edge) => ({
       ...edge,
       animated: false,
-      style: { stroke: EDGE_COLORS[edge.data?.relationship || "imports"] || "#60A5FA", strokeWidth: 1.1 },
+      type: "default",
+      style: { stroke: "var(--border)", strokeWidth: 1.1 },
     })) as Edge[];
     const rankdir = layoutVersion % 2 === 0 ? "LR" : "TB";
     return { nodes: layoutGraph(nodes, edges, rankdir), edges };
@@ -86,6 +85,15 @@ export function ArchitectureGraph({
     setEdges(laidOut.edges);
   }, [laidOut, setEdges, setNodes]);
 
+  const connectedIds = useMemo(() => {
+    const connected = new Set<string>();
+    for (const edge of edges) {
+      connected.add(edge.source);
+      connected.add(edge.target);
+    }
+    return connected;
+  }, [edges]);
+
   const visibleIds = useMemo(() => {
     return new Set(
       laidOut.nodes
@@ -93,11 +101,12 @@ export function ArchitectureGraph({
           const category = String(node.data.category);
           const hay = `${node.data.name} ${node.data.path}`.toLowerCase();
           const matchesSearch = !query || hay.includes(query.toLowerCase());
-          return matchesSearch && !hidden.includes(category);
+          const includeIsolated = showIsolated || Boolean(node.data.isModule) || connectedIds.has(node.id);
+          return matchesSearch && !hidden.includes(category) && includeIsolated;
         })
         .map((node) => node.id),
     );
-  }, [hidden, laidOut.nodes, query]);
+  }, [connectedIds, hidden, laidOut.nodes, query, showIsolated]);
 
   const displayNodes = useMemo(
     () =>
@@ -126,19 +135,25 @@ export function ArchitectureGraph({
       edges
         .filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
         .map((edge) => {
-          const active = !selectedFileId || edge.source === selectedFileId || edge.target === selectedFileId;
+          const directlyConnected =
+            edge.source === selectedFileId || edge.target === selectedFileId;
+          const active = !selectedFileId || directlyConnected || edge.id === hoveredEdgeId;
+          const showLabel = directlyConnected || edge.id === hoveredEdgeId;
           return {
             ...edge,
             hidden: false,
             style: {
-              stroke: EDGE_COLORS[String(edge.data?.relationship || "imports")] || "#60A5FA",
-              strokeWidth: active ? 1.8 : 0.8,
-              opacity: active ? 0.95 : 0.18,
+              stroke: active ? "var(--accent)" : "var(--border)",
+              strokeWidth: active ? 1.7 : 1,
+              opacity: active ? 0.9 : 0.25,
             },
-            labelStyle: { fill: "#9294A3", fontSize: 10 },
+            label: showLabel ? edge.label || String(edge.data?.relationship || "imports") : undefined,
+            labelStyle: { fill: "var(--text-muted)", fontSize: 10 },
+            labelBgStyle: { fill: "var(--surface)", fillOpacity: 0.95 },
+            labelBgPadding: [4, 3] as [number, number],
           };
         }),
-    [edges, selectedFileId, visibleIds],
+    [edges, hoveredEdgeId, selectedFileId, visibleIds],
   );
 
   const counts = useMemo(() => {
@@ -173,38 +188,43 @@ export function ArchitectureGraph({
 
   return (
     <ReactFlowProvider>
-    <div className="relative h-full min-h-[70vh] w-full">
+    <div className="relative h-full min-h-[70vh] w-full bg-bg">
       <ReactFlow
         nodes={displayNodes}
         edges={displayEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={onNodeClick}
+        onEdgeMouseEnter={(_, edge) => setHoveredEdgeId(edge.id)}
+        onEdgeMouseLeave={() => setHoveredEdgeId(null)}
         nodeTypes={nodeTypes}
         fitView
         minZoom={0.2}
         maxZoom={1.6}
-        colorMode="dark"
+        colorMode="light"
       >
-        <Background color="#292A35" gap={22} size={1} />
+        <Background variant={BackgroundVariant.Dots} color="var(--border)" gap={24} size={1} />
         <MiniMap
-          nodeColor={(node) => String(node.data.color || "#A78BFA")}
-          maskColor="rgba(9,10,13,0.7)"
+          nodeColor={(node) => {
+            const category = String(node.data.category).toLowerCase();
+            if (category.includes("component")) return "var(--file-component)";
+            if (category.includes("page") || category.includes("route")) return "var(--file-page)";
+            if (category.includes("api")) return "var(--file-api)";
+            if (category.includes("config")) return "var(--file-config)";
+            if (category.includes("style")) return "var(--file-style)";
+            return "var(--file-other)";
+          }}
+          maskColor="var(--surface-mask)"
           pannable
           zoomable
         />
-        <Controls showInteractive={false} />
+        <Controls showInteractive={false} position="bottom-left" />
       </ReactFlow>
 
       <div className="pointer-events-none absolute inset-0 p-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-3">
-            <TypeFilters
-              counts={counts}
-              collapsed={filtersCollapsed}
-              onToggle={() => setFiltersCollapsed((collapsed) => !collapsed)}
-            />
-            <div className="pointer-events-auto relative w-[220px]">
+            <div className="pointer-events-auto relative w-[min(260px,calc(100vw-32px))]">
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -220,14 +240,15 @@ export function ArchitectureGraph({
                   }
                 }}
                 placeholder="Search nodes"
-                className="w-full rounded-lg border border-[#292A35] bg-[#14151B]/90 px-3 py-2 font-mono text-[12px] outline-none placeholder:text-[#666978]"
+                aria-label="Search graph files"
+                className="w-full rounded-control border border-border bg-surface px-3 py-2 font-mono text-[12px] text-text shadow-card outline-none placeholder:text-subtle focus:border-accent"
               />
               {suggestions.length > 0 ? (
-                <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-[#292A35] bg-[#191A22]">
+                <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-control border border-border bg-surface shadow-card">
                   {suggestions.map((node) => (
                     <button
                       key={node.id}
-                      className="block w-full truncate px-3 py-1.5 text-left font-mono text-[11px] hover:bg-[#14151B]"
+                      className="block w-full truncate px-3 py-2 text-left font-mono text-[11px] text-text-muted hover:bg-surface-muted"
                       onClick={() => {
                         resetFilters();
                         const fileIds = node.data.fileIds;
@@ -246,23 +267,38 @@ export function ArchitectureGraph({
                   ))}
                 </div>
               ) : null}
+              <button
+                type="button"
+                aria-pressed={showIsolated}
+                onClick={() => setShowIsolated((current) => !current)}
+                className={`mt-2 flex items-center gap-2 rounded-control border px-2.5 py-1.5 text-[12px] shadow-card ${
+                  showIsolated ? "border-accent/30 bg-accent-soft text-accent" : "border-border bg-surface text-muted"
+                }`}
+              >
+                <span className={`h-3.5 w-3.5 rounded-control border ${showIsolated ? "border-accent bg-accent" : "border-subtle bg-surface"}`} />
+                Show isolated files
+              </button>
             </div>
+            <TypeFilters
+              counts={counts}
+              collapsed={filtersCollapsed}
+              onToggle={() => setFiltersCollapsed((collapsed) => !collapsed)}
+            />
           </div>
           <GraphTools
             onRegenerate={() => setLayoutVersion((v) => v + 1)}
             focusNodeId={focusNodeId}
             onFocused={() => setFocusNodeId(null)}
-            fitKey={`${repoId}:${graph.nodes.length}:${graph.nodes[0]?.id || ""}`}
+            fitKey={`${repoId}:${graph.nodes.length}:${graph.nodes[0]?.id || ""}:${chatOpen || explorerOpen || selectedFileId ? "drawer" : "canvas"}`}
           />
         </div>
-        <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-3">
+        <div className="absolute bottom-3 left-16 right-[220px] flex items-end justify-center gap-3">
           <StatsBar
             stats={graph.stats}
             visibleNodes={displayNodes.length}
             visibleEdges={displayEdges.length}
-            scope={query ? `search:${query}` : hidden.length ? "filtered" : "all files"}
+            scope={query ? `search: ${query}` : hidden.length ? "filtered" : showIsolated ? "all files" : "connected"}
           />
-          {graph.nodes.some((node) => node.data.isModule) ? null : <NodeDetails repoId={repoId} />}
         </div>
       </div>
     </div>
@@ -294,7 +330,7 @@ function GraphTools({
   }, [fitView, focusNodeId, onFocused]);
 
   return (
-    <div className="pointer-events-auto flex items-center gap-1 rounded-lg border border-[#292A35] bg-[#14151B]/90 p-1">
+    <div className="pointer-events-auto flex items-center gap-1 rounded-card border border-border bg-surface/95 p-1 shadow-card backdrop-blur">
       <Tool
         icon={<Scan size={14} />}
         label="Fit"
@@ -308,7 +344,7 @@ function GraphTools({
           if (!nodes.length) return;
           const xs = nodes.map((n) => n.position.x);
           const ys = nodes.map((n) => n.position.y);
-          setCenter((Math.min(...xs) + Math.max(...xs)) / 2 + 118, (Math.min(...ys) + Math.max(...ys)) / 2 + 59, {
+          setCenter((Math.min(...xs) + Math.max(...xs)) / 2 + 110, (Math.min(...ys) + Math.max(...ys)) / 2 + 41, {
             zoom: 0.85,
             duration: 300,
           });
@@ -323,8 +359,10 @@ function GraphTools({
 function Tool({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
   return (
     <button
+    type="button"
       onClick={onClick}
-      className="flex items-center gap-1 rounded-md px-2 py-1.5 text-[11px] text-[#9294A3] hover:bg-[#191A22] hover:text-white"
+    title={label === "More" ? "Fit the graph with extra canvas padding" : `${label} graph view`}
+    className="flex items-center gap-1 rounded-control px-2 py-1.5 text-[11px] text-muted hover:bg-surface-muted hover:text-text"
     >
       {icon}
       {label}

@@ -115,13 +115,13 @@ export function UploadPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090A0D] px-6 py-10">
+    <div className="min-h-screen bg-bg px-6 py-10">
       <div className="mx-auto max-w-3xl">
-        <div className="mb-10 flex items-center gap-3">
-          <Waypoints className="text-[#A78BFA]" />
+        <div className="mb-8 flex items-center justify-center gap-3">
+          <Waypoints className="text-accent" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Unfold</h1>
-            <p className="text-sm text-[#9294A3]">Understand Any Codebase.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-text">Unfold</h1>
+            <p className="text-sm text-muted">Understand Any Codebase.</p>
           </div>
         </div>
 
@@ -137,16 +137,16 @@ export function UploadPage() {
             const file = e.dataTransfer.files[0];
             if (file) handleFile(file);
           }}
-          className={`rounded-2xl border border-dashed p-10 text-center ${
-            drag ? "border-[#A78BFA] bg-[#A78BFA10]" : "border-[#292A35] bg-[#14151B]"
+          className={`rounded-card border border-dashed p-8 text-center shadow-card transition-colors hover:border-accent/50 sm:p-10 ${
+            drag ? "border-accent bg-accent-soft" : "border-border bg-surface"
           }`}
         >
-          <Upload className="mx-auto mb-3 text-[#A78BFA]" />
-          <p className="text-[15px]">Drop a repository ZIP here</p>
-          <p className="mt-1 text-[12px] text-[#666978]">
+          <Upload className="mx-auto mb-3 text-accent" />
+          <p className="text-[15px] font-medium text-text">Drop a repository ZIP here</p>
+          <p className="mt-1 text-[13px] text-muted">
             ZIP archives of source repositories. Python, JavaScript, and TypeScript are analyzed for imports.
           </p>
-          <label className="mt-4 inline-block cursor-pointer rounded-md bg-[#A78BFA] px-4 py-2 text-sm text-[#090A0D]">
+          <label className="mt-5 inline-block cursor-pointer rounded-control bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover">
             Select ZIP
             <input
               type="file"
@@ -155,17 +155,17 @@ export function UploadPage() {
               onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
             />
           </label>
-          <button onClick={sample} className="ml-3 text-sm text-[#67E8F9]">
+          <button type="button" onClick={sample} className="ml-3 text-sm text-accent underline-offset-4 hover:underline">
             Load HelixBoard sample
           </button>
-          <div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-wider text-[#666978]">
-            <span className="h-px flex-1 bg-[#292A35]" />
+          <div className="my-6 flex items-center gap-3 text-[11px] uppercase tracking-wider text-subtle">
+            <span className="h-px flex-1 bg-border" />
             or import from GitHub
-            <span className="h-px flex-1 bg-[#292A35]" />
+            <span className="h-px flex-1 bg-border" />
           </div>
           <form onSubmit={importGithub} className="mx-auto flex max-w-xl flex-col gap-2 sm:flex-row">
             <label className="relative min-w-0 flex-1">
-              <GitBranch size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#666978]" />
+              <GitBranch size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
               <input
                 type="url"
                 required
@@ -173,27 +173,27 @@ export function UploadPage() {
                 onChange={(event) => setGithubUrl(event.target.value)}
                 placeholder="https://github.com/owner/repository"
                 aria-label="GitHub repository URL"
-                className="w-full rounded-md border border-[#292A35] bg-[#090A0D] py-2 pl-9 pr-3 font-mono text-[12px] outline-none placeholder:text-[#666978] focus:border-[#A78BFA]"
+                className="w-full rounded-control border border-border bg-surface py-2 pl-9 pr-3 text-[13px] text-text outline-none placeholder:text-subtle focus:border-accent"
               />
             </label>
             <button
               type="submit"
               disabled={importingGithub}
-              className="rounded-md border border-[#A78BFA55] bg-[#A78BFA]/15 px-4 py-2 text-[12px] text-[#C4B5FD] hover:bg-[#A78BFA]/25 disabled:cursor-wait disabled:opacity-60"
+              className="rounded-control border border-accent/25 bg-accent-soft px-4 py-2 text-[13px] font-medium text-accent hover:bg-accent/10 disabled:cursor-wait disabled:opacity-60"
             >
               {importingGithub ? "Fetching…" : "Analyze Repository"}
             </button>
           </form>
-          <p className="mt-2 text-[10px] text-[#666978]">
+          <p className="mt-2 text-[12px] text-subtle">
             Public GitHub repositories · {maxUploadMb === null ? "upload limit set by backend" : `max ${maxUploadMb} MB archive`}
           </p>
-          {progress !== null && !active ? <p className="mt-3 font-mono text-xs text-[#9294A3]">Uploading {progress}%</p> : null}
-          {error ? <p className="mt-3 text-sm text-[#FB7185]">{error}</p> : null}
+          {progress !== null && !active ? <p className="mt-3 text-xs text-muted">Uploading {progress}%</p> : null}
+          {error ? <p role="alert" className="mt-3 text-sm text-danger">{error}</p> : null}
         </motion.div>
 
         {active ? (
-          <div className="mt-6 rounded-xl border border-[#292A35] bg-[#14151B] p-4">
-            <p className="text-[12px] uppercase tracking-wider text-[#666978]">Processing {active.name}</p>
+          <div className="mt-6 rounded-card border border-border bg-surface p-4 shadow-card">
+            <p className="text-[12px] uppercase tracking-wider text-subtle">Processing {active.name}</p>
             <ul className="mt-3 space-y-2">
               {STAGES.map(({ stage, label }, index) => {
                 const stageIndex = STAGES.findIndex((item) => item.stage === active.stage);
@@ -202,38 +202,40 @@ export function UploadPage() {
                 return (
                   <li key={label} className="flex items-center gap-2 text-[13px]">
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        done || isCurrent ? "bg-[#34D399]" : "bg-[#292A35]"
+                      className={`h-1.5 w-1.5 rounded-pill ${
+                      done || isCurrent ? "bg-success" : "bg-border"
                       }`}
                     />
-                    <span className={done || isCurrent ? "text-[#E8E9F0]" : "text-[#666978]"}>{label}</span>
+                  <span className={done || isCurrent ? "text-text" : "text-subtle"}>{label}</span>
                   </li>
                 );
               })}
             </ul>
-            {active.error ? <p className="mt-2 text-sm text-[#FB7185]">{active.error}</p> : null}
+            {active.error ? <p className="mt-2 text-sm text-danger">{active.error}</p> : null}
           </div>
         ) : null}
 
         <section className="mt-10">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[12px] uppercase tracking-wider text-[#666978]">Recent repositories</h2>
-            <button onClick={() => navigate("/repositories")} className="text-[12px] text-[#67E8F9]">
+            <h2 className="text-[12px] font-medium uppercase tracking-wider text-subtle">Recent repositories</h2>
+            <button type="button" onClick={() => navigate("/repositories")} className="text-[13px] text-accent hover:underline">
               View all
             </button>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             {recent.length === 0 ? (
-              <p className="text-sm text-[#666978]">{recentError || "No repositories analyzed yet."}</p>
+              <div className="col-span-full rounded-card border border-border bg-surface px-4 py-5 text-sm text-muted">
+                {recentError || "No repositories yet. Upload a ZIP archive or load the sample to get started."}
+              </div>
             ) : (
               recent.map((repo) => (
                 <button
                   key={repo.id}
                   onClick={() => navigate(repo.status === "ready" ? `/r/${repo.id}/graph` : "/")}
-                  className="rounded-xl border border-[#292A35] bg-[#14151B] p-3 text-left hover:border-[#A78BFA55]"
+                  className="rounded-card border border-border bg-surface p-4 text-left shadow-card transition-colors hover:border-accent/40"
                 >
-                  <div className="text-sm">{repo.name}</div>
-                  <div className="font-mono text-[11px] text-[#666978]">
+                  <div className="text-sm font-medium text-text">{repo.name}</div>
+                  <div className="mt-1 text-[12px] text-subtle">
                     {repo.language || "Unknown"} · {repo.file_count} files · {repo.status}
                   </div>
                 </button>

@@ -4,6 +4,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { UploadPage } from "./pages/UploadPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { SyllabusPage } from "./pages/SyllabusPage";
+import { LoadingSkeleton } from "./components/layout/LoadingSkeleton";
 
 const RepositoriesPage = lazy(() =>
   import("./pages/RepositoriesPage").then((module) => ({ default: module.RepositoriesPage })),
@@ -29,5 +30,5 @@ export default function App() {
 }
 
 function LoadingView() {
-  return <div className="grid h-full min-h-40 place-items-center text-[12px] text-[#9294A3]">Loading Unfold…</div>;
+  return <div className="grid h-full min-h-40 place-items-center bg-bg p-6"><LoadingSkeleton label="Loading Unfold" /></div>;
 }

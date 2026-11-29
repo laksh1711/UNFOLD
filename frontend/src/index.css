@@ -1,39 +1,133 @@
 @import "tailwindcss";
 
-@theme {
+:root {
+  color-scheme: light;
+  --bg: #FAFAF9;
+  --surface: #FFFFFF;
+  --surface-muted: #F5F5F4;
+  --border: #E7E5E4;
+  --text: #1C1917;
+  --text-muted: #57534E;
+  --text-subtle: #78716C;
+  --accent: #6D4AFF;
+  --accent-hover: #5B3AE6;
+  --accent-soft: #F1EDFF;
+  --success: #16A34A;
+  --success-text: #15803D;
+  --warning: #D97706;
+  --warning-text: #B45309;
+  --danger: #DC2626;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --control-radius: 8px;
+  --card-radius: 12px;
+  --pill-radius: 9999px;
+  --code-radius: 4px;
+  --surface-mask: rgba(245, 245, 244, 0.72);
+  --guide-overlay: rgba(28, 25, 23, 0.3);
+  --accent-focus-shadow: 0 0 0 6px rgba(109, 74, 255, 0.14), 0 0 24px rgba(109, 74, 255, 0.2);
+  --file-component: #6D4AFF;
+  --file-component-bg: #F1EDFF;
+  --file-component-border: #D8CCFF;
+  --file-page: #2563EB;
+  --file-page-bg: #EFF6FF;
+  --file-page-border: #BFDBFE;
+  --file-api: #15803D;
+  --file-api-bg: #F0FDF4;
+  --file-api-border: #BBF7D0;
+  --file-config: #B45309;
+  --file-config-bg: #FFFBEB;
+  --file-config-border: #FDE68A;
+  --file-style: #BE185D;
+  --file-style-bg: #FDF2F8;
+  --file-style-border: #FBCFE8;
+  --file-other: #57534E;
+  --file-other-bg: #F5F5F4;
+  --file-other-border: #D6D3D1;
+}
+
+@theme inline {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-bg: #090a0d;
-  --color-bg-2: #101116;
-  --color-panel: #14151b;
-  --color-elevated: #191a22;
-  --color-border: #292a35;
-  --color-text: #e8e9f0;
-  --color-muted: #9294a3;
-  --color-faint: #666978;
-  --color-purple: #a78bfa;
-  --color-blue: #60a5fa;
-  --color-cyan: #67e8f9;
-  --color-green: #34d399;
-  --color-orange: #fbbf24;
-  --color-red: #fb7185;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-danger: var(--danger);
+  --color-file-component: var(--file-component);
+  --color-file-component-bg: var(--file-component-bg);
+  --color-file-component-border: var(--file-component-border);
+  --color-file-page: var(--file-page);
+  --color-file-page-bg: var(--file-page-bg);
+  --color-file-page-border: var(--file-page-border);
+  --color-file-api: var(--file-api);
+  --color-file-api-bg: var(--file-api-bg);
+  --color-file-api-border: var(--file-api-border);
+  --color-file-config: var(--file-config);
+  --color-file-config-bg: var(--file-config-bg);
+  --color-file-config-border: var(--file-config-border);
+  --color-file-style: var(--file-style);
+  --color-file-style-bg: var(--file-style-bg);
+  --color-file-style-border: var(--file-style-border);
+  --color-file-other: var(--file-other);
+  --color-file-other-bg: var(--file-other-bg);
+  --color-file-other-border: var(--file-other-border);
+  --radius-control: var(--control-radius);
+  --radius-card: var(--card-radius);
+  --radius-pill: var(--pill-radius);
+  --radius-code: var(--code-radius);
+  --shadow-card: var(--card-shadow);
 }
 
 html,
 body,
 #root {
   min-height: 100%;
-  background: #090a0d;
-  color: #e8e9f0;
+  background: var(--bg);
+  color: var(--text);
 }
 
 body {
   margin: 0;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+input,
+textarea {
+  transition-duration: 150ms;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .react-flow {
   --xy-background-color: transparent;
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-color: var(--text-muted);
+  --xy-controls-button-border-color: var(--border);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: var(--surface-mask);
 }
 
 .react-flow__edge-path {
@@ -41,20 +135,29 @@ body {
 }
 
 .react-flow__controls {
-  background: #191a22;
-  border: 1px solid #292a35;
-  box-shadow: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
 }
 
 .react-flow__controls-button {
-  background: #191a22;
-  border-bottom: 1px solid #292a35;
-  fill: #e8e9f0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  fill: var(--text-muted);
+}
+
+.react-flow__controls-button:hover {
+  background: var(--surface-muted);
 }
 
 .react-flow__minimap {
-  background: #101116;
-  border: 1px solid #292a35;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
 }
 
 .markdown-body p {
@@ -62,43 +165,106 @@ body {
 }
 
 .markdown-body code {
+  border: 1px solid var(--border);
+  border-radius: var(--code-radius);
+  background: var(--surface-muted);
+  padding: 0 4px;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-size: 12px;
-  background: #101116;
-  border: 1px solid #292a35;
-  border-radius: 4px;
-  padding: 0 4px;
 }
 
 .markdown-body pre {
-  background: #101116;
-  border: 1px solid #292a35;
-  border-radius: 8px;
-  padding: 10px;
   overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-muted);
+  padding: 10px;
 }
 
 .markdown-body a {
-  color: #67e8f9;
+  color: var(--accent);
 }
 
 .guide-shade {
   position: fixed;
   z-index: 100;
-  background: rgba(5, 6, 10, 0.76);
+  background: var(--guide-overlay);
   pointer-events: auto;
 }
 
 .unfold-guide-highlight {
-  outline: 2px solid #a78bfa !important;
+  outline: 2px solid var(--accent) !important;
   outline-offset: 3px;
-  box-shadow: 0 0 0 6px rgba(167, 139, 250, 0.2), 0 0 24px rgba(167, 139, 250, 0.38) !important;
-  border-radius: 8px;
+  box-shadow: var(--accent-focus-shadow) !important;
+  border-radius: var(--control-radius);
   scroll-margin: 24px;
 }
 
 .guide-card {
   animation: guide-card-enter 160ms ease-out;
+}
+
+.file-node {
+  border: 1px solid var(--file-other-border);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--card-shadow);
+}
+
+.file-node.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--card-shadow);
+}
+
+.file-node .react-flow__handle {
+  border: 2px solid var(--surface);
+}
+
+.file-node-type-component {
+  --node-tint: var(--file-component);
+  --node-tint-bg: var(--file-component-bg);
+  --node-tint-border: var(--file-component-border);
+}
+
+.file-node-type-page {
+  --node-tint: var(--file-page);
+  --node-tint-bg: var(--file-page-bg);
+  --node-tint-border: var(--file-page-border);
+}
+
+.file-node-type-api {
+  --node-tint: var(--file-api);
+  --node-tint-bg: var(--file-api-bg);
+  --node-tint-border: var(--file-api-border);
+}
+
+.file-node-type-config {
+  --node-tint: var(--file-config);
+  --node-tint-bg: var(--file-config-bg);
+  --node-tint-border: var(--file-config-border);
+}
+
+.file-node-type-style {
+  --node-tint: var(--file-style);
+  --node-tint-bg: var(--file-style-bg);
+  --node-tint-border: var(--file-style-border);
+}
+
+.file-node-type-other {
+  --node-tint: var(--file-other);
+  --node-tint-bg: var(--file-other-bg);
+  --node-tint-border: var(--file-other-border);
+}
+
+.file-node .file-node-badge {
+  color: var(--node-tint);
+  border-color: var(--node-tint-border);
+  background: var(--node-tint-bg);
+}
+
+.file-node .react-flow__handle {
+  background: var(--node-tint);
 }
 
 @keyframes guide-card-enter {
@@ -112,8 +278,18 @@ body {
   }
 }
 
+@media (max-width: 1024px) {
+  .react-flow__minimap {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .guide-card {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

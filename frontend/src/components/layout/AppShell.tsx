@@ -4,11 +4,8 @@ import { api } from "../../services/api";
 import { useAppStore } from "../../store/useAppStore";
 import { TopNav } from "./TopNav";
 
-const ChatDrawer = lazy(() =>
-  import("../chat/ChatPanel").then((module) => ({ default: module.ChatDrawer })),
-);
-const CodeExplorer = lazy(() =>
-  import("../explorer/CodeExplorer").then((module) => ({ default: module.CodeExplorer })),
+const RepositoryDrawer = lazy(() =>
+  import("./RepositoryDrawer").then((module) => ({ default: module.RepositoryDrawer })),
 );
 
 export function AppShell() {
@@ -16,9 +13,12 @@ export function AppShell() {
   const setRepo = useAppStore((s) => s.setRepo);
   const setSelectedFile = useAppStore((s) => s.setSelectedFile);
   const setSelectedFileId = useAppStore((s) => s.setSelectedFileId);
+  const [drawerVisible, setDrawerVisible] = useState(false);
   const [loadError, setLoadError] = useState<{ repoId: string; message: string } | null>(null);
   const chatOpen = useAppStore((s) => s.chatOpen);
   const explorerOpen = useAppStore((s) => s.explorerOpen);
+  const selectedFileId = useAppStore((s) => s.selectedFileId);
+  const drawerOpen = drawerVisible || chatOpen || explorerOpen || Boolean(selectedFileId);
   const error = loadError?.repoId === repoId ? loadError.message : "";
 
   useEffect(() => {
@@ -42,15 +42,15 @@ export function AppShell() {
   }, [repoId, setRepo, setSelectedFile, setSelectedFileId]);
 
   return (
-    <div className="flex h-screen flex-col bg-[#090A0D]">
+    <div className="flex h-screen flex-col bg-bg">
       <TopNav repoId={repoId} />
       <div className="relative flex min-h-0 flex-1">
-        <main className="min-w-0 flex-1 overflow-hidden">
+        <main className="min-w-0 flex-1 overflow-hidden bg-bg">
           {error ? (
             <div className="grid h-full place-items-center px-6 text-center">
               <div>
-                <p role="alert" className="text-sm text-[#FB7185]">{error}</p>
-                <Link to="/repositories" className="mt-3 inline-block text-[12px] text-[#67E8F9]">
+                <p role="alert" className="text-sm text-danger">{error}</p>
+                <Link to="/repositories" className="mt-3 inline-block text-[13px] text-accent hover:underline">
                   Return to repositories
                 </Link>
               </div>
@@ -58,8 +58,7 @@ export function AppShell() {
           ) : <Outlet />}
         </main>
         <Suspense fallback={null}>
-          {explorerOpen ? <CodeExplorer repoId={repoId} /> : null}
-          {chatOpen ? <ChatDrawer repoId={repoId} /> : null}
+          {drawerOpen ? <RepositoryDrawer repoId={repoId} onKeepOpen={() => setDrawerVisible(true)} onClose={() => setDrawerVisible(false)} /> : null}
         </Suspense>
       </div>
     </div>

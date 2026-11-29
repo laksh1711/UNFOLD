@@ -22,11 +22,21 @@ export function StatsBar({
     ["External", String(stats.externalDependencies)],
   ];
   return (
-    <div className="pointer-events-auto flex flex-wrap items-center gap-4 rounded-lg border border-[#292A35] bg-[#14151B]/90 px-3 py-2 text-[11px] backdrop-blur">
+    <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-card border border-border bg-surface/95 px-3 py-2 text-[11px] shadow-card backdrop-blur">
       {items.map(([label, value]) => (
-        <div key={label} className="flex items-center gap-2">
-          <span className="uppercase tracking-wider text-[#666978]">{label}</span>
-          <span className="font-mono text-[#E8E9F0]">{value}</span>
+        <div
+          key={label}
+          className="flex items-center gap-1.5"
+          title={label === "Internal"
+            ? "Imports resolved to files inside this repository"
+            : label === "External"
+              ? "Imports resolved outside this repository"
+              : label === "Density"
+                ? "Ratio of observed edges to possible graph connections"
+                : undefined}
+        >
+          <span className="uppercase tracking-wider text-subtle">{label}</span>
+          <span className="text-text">{value}</span>
         </div>
       ))}
     </div>
