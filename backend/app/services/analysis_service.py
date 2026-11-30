@@ -20,10 +20,11 @@ _analysis_slots = BoundedSemaphore(max(1, settings.max_concurrent_analyses))
 logger = logging.getLogger(__name__)
 
 
-def create_repository(name: str, extract_dir: Path, owner: str = "local", repo_id: str | None = None) -> dict[str, Any]:
+def create_repository(name: str, extract_dir: Path, owner: str = "local", repo_id: str | None = None, account_id: str | None = None) -> dict[str, Any]:
     repo = {
         "id": repo_id or new_id(),
         "name": name,
+        "account_id": account_id,
         "owner": owner,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": "uploaded",

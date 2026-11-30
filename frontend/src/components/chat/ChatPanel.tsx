@@ -52,6 +52,7 @@ export function ChatPanel({ repoId }: { repoId: string }) {
     let completed = false;
     try {
       const response = await fetch(apiUrl(`/api/repositories/${repoId}/chat`), {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, selected_file_id: selectedFileId, history }),

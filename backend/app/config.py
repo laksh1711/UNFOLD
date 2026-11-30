@@ -21,6 +21,12 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    app_origin: str = "http://localhost:5173"
+    oauth_api_origin: str = ""
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
     gemini_api_key: str = ""
     gemma_model: str = "gemma-4-26b-a4b-it"
     gemma_request_timeout_seconds: int = 60

@@ -22,7 +22,7 @@ export function StatsBar({
     ["External", String(stats.externalDependencies)],
   ];
   return (
-    <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-card border border-border bg-surface/95 px-3 py-2 text-[11px] shadow-card backdrop-blur">
+    <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-pill border border-border bg-surface/85 px-4 py-1.5 text-[11px] shadow-card backdrop-blur-md">
       {items.map(([label, value]) => (
         <div
           key={label}

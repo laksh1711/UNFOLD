@@ -5,10 +5,11 @@ import tempfile
 from pathlib import Path
 from pathlib import PurePosixPath
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, BackgroundTasks, File, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
+from app.sessions import session
 from app.models.schemas import BlobUploadRequest, GitHubImportRequest, ImpactRequest
 from app.services.analysis_service import create_repository, get_analysis, run_analysis
 from app.services.blob_storage import (
@@ -47,6 +48,7 @@ STAGE_LABELS = {
 @router.post("/upload")
 async def upload_repository(
     background_tasks: BackgroundTasks,
+    user=Depends(session),
     file: UploadFile = File(...),
 ):
     filename = file.filename or "repository.zip"
@@ -65,7 +67,7 @@ async def upload_repository(
     finally:
         await file.close()
     name = Path(filename).stem
-    repo = create_repository(name=name, extract_dir=extract_dir, repo_id=repo_id)
+    repo = create_repository(name=name, extract_dir=extract_dir, account_id=user["account"] if user else None, repo_id=repo_id)
     background_tasks.add_task(run_analysis, repo["id"])
     public = store.public(repo["id"])
     public["stage_label"] = STAGE_LABELS.get(public.get("stage") or "", public.get("stage"))
@@ -76,6 +78,7 @@ async def upload_repository(
 async def upload_blob_repository(
     payload: BlobUploadRequest,
     background_tasks: BackgroundTasks,
+    user=Depends(session),
 ):
     if not settings.is_vercel:
         raise HTTPException(404, "Direct Blob uploads are only configured for Vercel.")
@@ -113,7 +116,7 @@ async def upload_blob_repository(
         repo = create_repository(
             name=Path(filename).stem,
             extract_dir=extract_dir,
-            repo_id=repo_id,
+            account_id=user["account"] if user else None, repo_id=repo_id,
         )
         store.update(repo_id, upload_blob_path=str(pathname))
         try:
@@ -150,6 +153,7 @@ async def upload_blob_repository(
 async def import_from_github(
     payload: GitHubImportRequest,
     background_tasks: BackgroundTasks,
+    user=Depends(session),
 ):
     target = parse_github_url(payload.url)
     repo_id = new_id()
@@ -158,7 +162,7 @@ async def import_from_github(
         name=target.repository,
         owner=target.owner,
         extract_dir=extract_dir,
-        repo_id=repo_id,
+        account_id=user["account"] if user else None, repo_id=repo_id,
     )
     store.update(repo_id, status="analyzing", stage="fetching")
     background_tasks.add_task(
@@ -167,6 +171,7 @@ async def import_from_github(
         target.owner,
         target.repository,
         target.ref_path,
+        user["token"] if user else "",
     )
     public = store.public(repo_id)
     public["stage_label"] = STAGE_LABELS["fetching"]
@@ -174,11 +179,11 @@ async def import_from_github(
 
 
 @router.post("/sample")
-async def load_sample(background_tasks: BackgroundTasks):
+async def load_sample(background_tasks: BackgroundTasks, user=Depends(session)):
     repo_id = new_id()
     extract_dir = settings.storage_dir / repo_id / "extracted"
     extract_sample(settings.sample_dir, extract_dir)
-    repo = create_repository(name="HelixBoard", extract_dir=extract_dir, owner="unfold-demo", repo_id=repo_id)
+    repo = create_repository(name="HelixBoard", extract_dir=extract_dir, owner="unfold-demo", account_id=user["account"] if user else None, repo_id=repo_id)
     background_tasks.add_task(run_analysis, repo["id"])
     public = store.public(repo["id"])
     public["stage_label"] = STAGE_LABELS.get(public.get("stage") or "")
@@ -186,8 +191,8 @@ async def load_sample(background_tasks: BackgroundTasks):
 
 
 @router.get("")
-async def list_repositories():
-    repos = store.list()
+async def list_repositories(user=Depends(session)):
+    repos = store.list(user["account"] if user else None)
     for repo in repos:
         repo["stage_label"] = STAGE_LABELS.get(repo.get("stage") or "", repo.get("stage"))
     return repos

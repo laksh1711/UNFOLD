@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../services/api";
 import type { Repository } from "../types";
+import { ThemeToggle } from "../components/theme/ThemeToggle";
 
 export function RepositoriesPage() {
   const [repos, setRepos] = useState<Repository[]>([]);
@@ -37,12 +38,15 @@ export function RepositoriesPage() {
       <div className="mx-auto max-w-4xl">
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-semibold text-text">Repositories</h1>
+            <h1 className="flex items-center gap-2 text-xl font-semibold text-text"><img src="/unfold-logo.png" width="32" height="32" alt="Unfold" className="shrink-0" />Repositories</h1>
             <p className="text-sm text-muted">Session-local analyzed archives.</p>
           </div>
-          <button onClick={() => navigate("/")} className="rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-hover">
-            Upload another
-          </button>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button onClick={() => navigate("/")} className="rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-hover">
+              Upload another
+            </button>
+          </div>
         </div>
         {error ? <p role="alert" className="mb-3 text-[12px] text-danger">{error}</p> : null}
         <div className="space-y-2">

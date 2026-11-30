@@ -13,6 +13,12 @@ const BLOB_UPLOAD_URL = import.meta.env.VITE_BLOB_UPLOAD_URL ?? "";
 
 export const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
 
+export type Account = { name: string; provider: "google" | "github" };
+export type GitHubRepo = { id: number; full_name: string; private: boolean; language: string | null; html_url: string };
+function fetchApi(url: string, init?: RequestInit) {
+  return fetch(url, { credentials: "include", ...init });
+}
+
 const json = async <T>(response: Response | Promise<Response>): Promise<T> => {
   let resolved: Response;
   try {
@@ -49,16 +55,27 @@ const json = async <T>(response: Response | Promise<Response>): Promise<T> => {
   return resolved.json() as Promise<T>;
 };
 
+function workspaceHeaders(signedIn: boolean): Record<string, string> {
+  return signedIn ? { "X-Unfold-Workspace": "account" } : {};
+}
+
 export const api = {
+  session: () => json<{ user: Account | null }>(fetchApi(apiUrl("/api/auth/session"))),
+  logout: async () => {
+    const response = await fetchApi(apiUrl("/api/auth/logout"), { method: "POST" });
+    if (!response.ok) throw new Error("Could not sign out. Please try again.");
+  },
+  githubRepos: (kind: "owned" | "starred", page: number, signal: AbortSignal) =>
+    json<{ items: GitHubRepo[]; next: number | null }>(fetchApi(apiUrl(`/api/auth/github/repositories?kind=${kind}&page=${page}`), { signal })),
   health: () =>
-    json<{ gemma_configured: boolean; model: string; max_upload_mb: number }>(fetch(apiUrl("/api/health"))),
-  listRepos: () => json<Repository[]>(fetch(apiUrl("/api/repositories"))),
-  getRepo: (id: string) => json<Repository>(fetch(apiUrl(`/api/repositories/${id}`))),
+    json<{ gemma_configured: boolean; model: string; max_upload_mb: number }>(fetchApi(apiUrl("/api/health"))),
+  listRepos: () => json<Repository[]>(fetchApi(apiUrl("/api/repositories"))),
+  getRepo: (id: string) => json<Repository>(fetchApi(apiUrl(`/api/repositories/${id}`))),
   deleteRepo: (id: string) =>
-    json<{ ok: boolean }>(fetch(apiUrl(`/api/repositories/${id}`), { method: "DELETE" })),
+    json<{ ok: boolean }>(fetchApi(apiUrl(`/api/repositories/${id}`), { method: "DELETE" })),
   reanalyze: (id: string) =>
-    json<Repository>(fetch(apiUrl(`/api/repositories/${id}/analyze`), { method: "POST" })),
-  upload: async (file: File, onProgress?: (pct: number) => void) => {
+    json<Repository>(fetchApi(apiUrl(`/api/repositories/${id}/analyze`), { method: "POST" })),
+  upload: async (file: File, onProgress?: (pct: number) => void, signedIn = false) => {
     if (BLOB_UPLOAD_URL) {
       const blob = await uploadBlob(`uploads/${crypto.randomUUID()}.zip`, file, {
         access: "private",
@@ -68,9 +85,9 @@ export const api = {
         onUploadProgress: ({ percentage }) => onProgress?.(Math.round(percentage)),
       });
       return json<Repository>(
-        fetch(apiUrl("/api/repositories/upload/blob"), {
+        fetchApi(apiUrl("/api/repositories/upload/blob"), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...workspaceHeaders(signedIn) },
           body: JSON.stringify({ pathname: blob.pathname, filename: file.name }),
         }),
       );
@@ -79,6 +96,8 @@ export const api = {
     return new Promise<Repository>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", apiUrl("/api/repositories/upload"));
+      if (signedIn) xhr.setRequestHeader("X-Unfold-Workspace", "account");
+      xhr.withCredentials = true;
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
       };
@@ -99,34 +118,34 @@ export const api = {
       xhr.send(data);
     });
   },
-  loadSample: () => json<Repository>(fetch(apiUrl("/api/repositories/sample"), { method: "POST" })),
-  importGithub: (url: string) =>
+  loadSample: (signedIn = false) => json<Repository>(fetchApi(apiUrl("/api/repositories/sample"), { method: "POST", headers: workspaceHeaders(signedIn) })),
+  importGithub: (url: string, signedIn = false) =>
     json<Repository>(
-      fetch(apiUrl("/api/repositories/import-github"), {
+      fetchApi(apiUrl("/api/repositories/import-github"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...workspaceHeaders(signedIn) },
         body: JSON.stringify({ url }),
       }),
     ),
-  analysis: (id: string) => json<AnalysisOverview>(fetch(apiUrl(`/api/repositories/${id}/analysis`))),
+  analysis: (id: string) => json<AnalysisOverview>(fetchApi(apiUrl(`/api/repositories/${id}/analysis`))),
   graph: (id: string, mode: "files" | "overview" = "files") =>
-    json<GraphPayload>(fetch(apiUrl(`/api/repositories/${id}/graph?mode=${mode}`))),
+    json<GraphPayload>(fetchApi(apiUrl(`/api/repositories/${id}/graph?mode=${mode}`))),
   files: (id: string) =>
-    json<{ tree: TreeNode; files: FileRecord[] }>(fetch(apiUrl(`/api/repositories/${id}/files`))),
+    json<{ tree: TreeNode; files: FileRecord[] }>(fetchApi(apiUrl(`/api/repositories/${id}/files`))),
   file: (id: string, fileId: string) =>
-    json<FileRecord>(fetch(apiUrl(`/api/repositories/${id}/files/${fileId}`))),
+    json<FileRecord>(fetchApi(apiUrl(`/api/repositories/${id}/files/${fileId}`))),
   syllabus: (id: string) =>
-    json<{ sections: SyllabusSection[] }>(fetch(apiUrl(`/api/repositories/${id}/syllabus`))),
+    json<{ sections: SyllabusSection[] }>(fetchApi(apiUrl(`/api/repositories/${id}/syllabus`))),
   toggleSyllabus: (id: string, sectionId: string) =>
     json<{ id: string; completed: boolean }>(
-      fetch(apiUrl(`/api/repositories/${id}/syllabus/${sectionId}/toggle`), { method: "POST" }),
+      fetchApi(apiUrl(`/api/repositories/${id}/syllabus/${sectionId}/toggle`), { method: "POST" }),
     ),
   summarizeRepo: (id: string) =>
     json<{ summary: string; cached: boolean; model: string }>(
-      fetch(apiUrl(`/api/repositories/${id}/summarize`), { method: "POST" }),
+      fetchApi(apiUrl(`/api/repositories/${id}/summarize`), { method: "POST" }),
     ),
   summarizeFile: (id: string, fileId: string) =>
-    json<{ summary: string }>(fetch(apiUrl(`/api/repositories/${id}/files/${fileId}/summarize`), { method: "POST" })),
+    json<{ summary: string }>(fetchApi(apiUrl(`/api/repositories/${id}/files/${fileId}/summarize`), { method: "POST" })),
   impact: (id: string, fileId: string) =>
     json<{
       file: FileRecord;
@@ -135,7 +154,7 @@ export const api = {
       direct_dependencies: FileRecord[];
       note: string;
     }>(
-      fetch(apiUrl(`/api/repositories/${id}/impact`), {
+      fetchApi(apiUrl(`/api/repositories/${id}/impact`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ file_id: fileId }),

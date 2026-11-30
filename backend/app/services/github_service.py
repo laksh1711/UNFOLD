@@ -109,6 +109,7 @@ def import_github_repository(
     owner: str,
     repository: str,
     ref_path: tuple[str, ...] = (),
+    token: str = "",
 ) -> None:
     repo = store.get(repository_id)
     if not repo:
@@ -117,17 +118,17 @@ def import_github_repository(
     store.update(repository_id, status="analyzing", stage="fetching", error=None)
     phase = "repository metadata lookup"
     try:
-        metadata = _get_repository_metadata(owner, repository)
+        metadata = _get_repository_metadata(owner, repository, token)
         ref = metadata.get("default_branch")
         if ref_path:
             phase = "branch or tag lookup"
-            ref = _resolve_ref(owner, repository, ref_path)
+            ref = _resolve_ref(owner, repository, ref_path, token)
         if not isinstance(ref, str) or not ref:
             raise GitHubImportError("GitHub did not report a default branch for this repository.")
 
         phase = "archive download"
         with tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b") as archive:
-            _download_archive(owner, repository, ref, archive)
+            _download_archive(owner, repository, ref, archive, token)
             archive.seek(0)
             store.update(repository_id, stage="extracting")
             phase = "archive extraction"
@@ -211,29 +212,29 @@ def import_github_repository(
         )
 
 
-def _get_repository_metadata(owner: str, repository: str) -> dict:
+def _get_repository_metadata(owner: str, repository: str, token: str = "") -> dict:
     url = f"https://api.github.com/repos/{quote(owner)}/{quote(repository)}"
-    metadata = _github_api_json(url)
+    metadata = _github_api_json(url, token=token)
     if metadata is None:
         raise GitHubImportError(
-            "GitHub repository not found or private/inaccessible. Public repositories are supported."
+            "GitHub repository not found or private/inaccessible. Check repository access."
         )
     return metadata
 
 
-def _resolve_ref(owner: str, repository: str, ref_path: tuple[str, ...]) -> str:
+def _resolve_ref(owner: str, repository: str, ref_path: tuple[str, ...], token: str = "") -> str:
     for size in range(len(ref_path), 0, -1):
         candidate = "/".join(ref_path[:size])
         url = (
             f"https://api.github.com/repos/{quote(owner)}/{quote(repository)}"
             f"/commits/{quote(candidate, safe='')}"
         )
-        if _github_api_json(url, not_found_ok=True) is not None:
+        if _github_api_json(url, not_found_ok=True, **({"token": token} if token else {})) is not None:
             return candidate
     raise GitHubImportError("The branch, tag, or commit in this GitHub URL was not found.")
 
 
-def _github_api_json(url: str, not_found_ok: bool = False) -> dict | None:
+def _github_api_json(url: str, not_found_ok: bool = False, token: str = "") -> dict | None:
     request = urllib.request.Request(
         url,
         headers={
@@ -242,6 +243,8 @@ def _github_api_json(url: str, not_found_ok: bool = False) -> dict | None:
             "X-GitHub-Api-Version": "2022-11-28",
         },
     )
+    if token:
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     opener = urllib.request.build_opener(_GitHubRedirectHandler())
     try:
         with opener.open(request, timeout=settings.github_request_timeout_seconds) as response:
@@ -254,14 +257,14 @@ def _github_api_json(url: str, not_found_ok: bool = False) -> dict | None:
         _log_github_http_error("API request", exc, error_body)
         if exc.code == 404:
             raise GitHubImportError(
-                "GitHub repository not found or private/inaccessible. Public repositories are supported."
+                "GitHub repository not found or private/inaccessible. Check repository access."
             ) from exc
         if exc.code in {403, 429} and (
             exc.code == 429 or exc.headers.get("X-RateLimit-Remaining") == "0" or "rate limit" in error_body
         ):
             raise GitHubImportError("GitHub API rate limit reached. Try again later.") from exc
         if exc.code == 401:
-            raise GitHubImportError("GitHub denied access to this repository. Public repositories are supported.") from exc
+            raise GitHubImportError("GitHub denied access to this repository. Check repository access.") from exc
         if exc.code == 403:
             raise GitHubImportError("GitHub denied access to this repository.") from exc
         if 500 <= exc.code <= 599:
@@ -281,7 +284,7 @@ def _github_api_json(url: str, not_found_ok: bool = False) -> dict | None:
     return payload
 
 
-def _download_archive(owner: str, repository: str, ref: str, destination) -> None:
+def _download_archive(owner: str, repository: str, ref: str, destination, token: str = "") -> None:
     url = (
         f"https://api.github.com/repos/{quote(owner)}/{quote(repository)}"
         f"/zipball/{quote(ref, safe='')}"
@@ -294,6 +297,8 @@ def _download_archive(owner: str, repository: str, ref: str, destination) -> Non
             "X-GitHub-Api-Version": "2022-11-28",
         },
     )
+    if token:
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     opener = urllib.request.build_opener(_GitHubRedirectHandler())
     try:
         with opener.open(request, timeout=settings.github_request_timeout_seconds) as response:

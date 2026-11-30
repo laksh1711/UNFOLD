@@ -1,9 +1,11 @@
 import { motion } from "framer-motion";
-import { GitBranch, Upload, Waypoints } from "lucide-react";
+import { GitBranch, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { api } from "../services/api";
+import { GitHubLibrary } from "../components/GitHubLibrary";
+import { Link, useNavigate } from "react-router-dom";
+import { api, type Account } from "../services/api";
 import type { Repository } from "../types";
+import { ThemeToggle } from "../components/theme/ThemeToggle";
 
 const STAGES = [
   { stage: "fetching", label: "Fetching GitHub repository" },
@@ -14,7 +16,7 @@ const STAGES = [
   { stage: "building_graph", label: "Building architecture graph" },
 ];
 
-export function UploadPage() {
+export function UploadPage({ user }: { user?: Account }) {
   const navigate = useNavigate();
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState("");
@@ -82,7 +84,7 @@ export function UploadPage() {
       return;
     }
     try {
-      const repo = await api.upload(file, setProgress);
+      const repo = await api.upload(file, setProgress, !!user);
       setActive(repo);
       setProgress(100);
     } catch (err) {
@@ -93,7 +95,7 @@ export function UploadPage() {
   async function sample() {
     setError("");
     try {
-      const repo = await api.loadSample();
+      const repo = await api.loadSample(!!user);
       setActive(repo);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load the sample repository.");
@@ -102,10 +104,14 @@ export function UploadPage() {
 
   async function importGithub(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    await selectRepository(githubUrl);
+  }
+
+  async function selectRepository(url: string) {
     setError("");
     setImportingGithub(true);
     try {
-      const repo = await api.importGithub(githubUrl);
+      const repo = await api.importGithub(url, !!user);
       setActive(repo);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not import this GitHub repository.");
@@ -118,13 +124,24 @@ export function UploadPage() {
     <div className="min-h-screen bg-bg px-6 py-10">
       <div className="mx-auto max-w-3xl">
         <div className="mb-8 flex items-center justify-center gap-3">
-          <Waypoints className="text-accent" />
+          <img src="/unfold-logo.png" width="32" height="32" alt="" className="shrink-0" />
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-text">Unfold</h1>
             <p className="text-sm text-muted">Understand Any Codebase.</p>
           </div>
         </div>
 
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <h2 className="min-w-0 truncate text-lg font-medium">{user ? user.name + "’s workspace" : "Shared guest workspace"}</h2>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            {user ? <button className="text-sm text-accent hover:underline" onClick={async () => {
+              try { await api.logout(); window.location.assign("/login"); }
+              catch { setError("Could not sign out. Please try again."); }
+            }}>Sign out</button> : <Link className="text-sm text-accent hover:underline" to="/login">Sign in</Link>}
+          </div>
+        </div>
+        {user?.provider === "github" && <GitHubLibrary select={selectRepository} busy={importingGithub || (!!active && active.status !== "failed" && active.status !== "ready")} />}
         <motion.div
           onDragOver={(e) => {
             e.preventDefault();
@@ -185,7 +202,7 @@ export function UploadPage() {
             </button>
           </form>
           <p className="mt-2 text-[12px] text-subtle">
-            Public GitHub repositories · {maxUploadMb === null ? "upload limit set by backend" : `max ${maxUploadMb} MB archive`}
+            {user?.provider === "github" ? "Public and authorized private repositories" : "Public GitHub repositories"} · {maxUploadMb === null ? "upload limit set by backend" : `max ${maxUploadMb} MB archive`}
           </p>
           {progress !== null && !active ? <p className="mt-3 text-xs text-muted">Uploading {progress}%</p> : null}
           {error ? <p role="alert" className="mt-3 text-sm text-danger">{error}</p> : null}

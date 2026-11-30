@@ -12,6 +12,8 @@
   --accent: #6D4AFF;
   --accent-hover: #5B3AE6;
   --accent-soft: #F1EDFF;
+  --edge-default: #D6D3D1;
+  --edge-accent: #6D4AFF;
   --success: #16A34A;
   --success-text: #15803D;
   --warning: #D97706;
@@ -43,6 +45,62 @@
   --file-other: #57534E;
   --file-other-bg: #F5F5F4;
   --file-other-border: #D6D3D1;
+  --graph-bg: #FAFAF9;
+  --graph-dot: #D6D3D1;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0D1117;
+  --surface: #161B22;
+  --surface-muted: #1C2128;
+  --border: #30363D;
+  --text: #E6EDF3;
+  --text-muted: #9DA7B3;
+  --text-subtle: #7D8590;
+  --accent: #8B7BFF;
+  --accent-hover: #A394FF;
+  --accent-soft: rgba(139, 123, 255, 0.15);
+  --edge-default: rgba(255, 255, 255, 0.18);
+  --edge-accent: #8B7BFF;
+  --success: #3FB950;
+  --success-text: #3FB950;
+  --warning: #D29922;
+  --warning-text: #D29922;
+  --danger: #F85149;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --surface-mask: rgba(22, 27, 34, 0.75);
+  --guide-overlay: rgba(0, 0, 0, 0.65);
+  --accent-focus-shadow: 0 0 0 6px rgba(139, 123, 255, 0.2), 0 0 24px rgba(139, 123, 255, 0.25);
+
+  /* File-type tints in dark: translucent fill (~14% of hue), border ~35%, lighter text of same hue */
+  --file-component: #BDB2FF;
+  --file-component-bg: rgba(139, 123, 255, 0.14);
+  --file-component-border: rgba(139, 123, 255, 0.35);
+
+  --file-page: #60A5FA;
+  --file-page-bg: rgba(59, 130, 246, 0.14);
+  --file-page-border: rgba(59, 130, 246, 0.35);
+
+  --file-api: #4ADE80;
+  --file-api-bg: rgba(34, 197, 94, 0.14);
+  --file-api-border: rgba(34, 197, 94, 0.35);
+
+  --file-config: #FBBF24;
+  --file-config-bg: rgba(245, 158, 11, 0.14);
+  --file-config-border: rgba(245, 158, 11, 0.35);
+
+  --file-style: #F472B6;
+  --file-style-bg: rgba(236, 72, 153, 0.14);
+  --file-style-border: rgba(236, 72, 153, 0.35);
+
+  --file-other: #9DA7B3;
+  --file-other-bg: rgba(157, 167, 179, 0.14);
+  --file-other-border: rgba(157, 167, 179, 0.35);
+
+  /* Apple Freeform canvas tokens: neutral dark grey surface, subtle dots */
+  --graph-bg: #161618;
+  --graph-dot: rgba(255, 255, 255, 0.10);
 }
 
 @theme inline {
@@ -58,6 +116,8 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
+  --color-edge-default: var(--edge-default);
+  --color-edge-accent: var(--edge-accent);
   --color-success: var(--success);
   --color-success-text: var(--success-text);
   --color-warning: var(--warning);
@@ -81,6 +141,8 @@
   --color-file-other: var(--file-other);
   --color-file-other-bg: var(--file-other-bg);
   --color-file-other-border: var(--file-other-border);
+  --color-graph-bg: var(--graph-bg);
+  --color-graph-dot: var(--graph-dot);
   --radius-control: var(--control-radius);
   --radius-card: var(--card-radius);
   --radius-pill: var(--pill-radius);
@@ -121,8 +183,16 @@ textarea {
   outline-offset: 2px;
 }
 
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, fill 150ms ease, stroke 150ms ease !important;
+  transition-delay: 0s !important;
+}
+
 .react-flow {
-  --xy-background-color: transparent;
+  --xy-background-color: var(--graph-bg);
   --xy-controls-button-background-color: var(--surface);
   --xy-controls-button-color: var(--text-muted);
   --xy-controls-button-border-color: var(--border);
@@ -131,25 +201,31 @@ textarea {
 }
 
 .react-flow__edge-path {
-  stroke-width: 1.15;
+  transition: stroke 150ms ease, stroke-width 150ms ease, opacity 150ms ease;
 }
 
 .react-flow__controls {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--control-radius);
+  border-radius: var(--pill-radius);
   background: var(--surface);
   box-shadow: var(--card-shadow);
+  backdrop-filter: blur(8px);
 }
 
 .react-flow__controls-button {
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: transparent;
   fill: var(--text-muted);
 }
 
 .react-flow__controls-button:hover {
   background: var(--surface-muted);
+  fill: var(--text);
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: 0;
 }
 
 .react-flow__minimap {

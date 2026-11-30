@@ -549,6 +549,19 @@ GEMINI_API_KEY=your_google_ai_api_key
 
 For local development, leave `DATABASE_URL` empty to use in-memory repository state and local source files.
 
+### Google and GitHub sign-in
+
+Register a Google OAuth web client and a GitHub OAuth App. With the default Vite proxy, register the following callback URLs.
+
+| Provider | Local callback | Backend settings |
+|---|---|---|
+| Google | `http://localhost:5173/api/auth/google/callback` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| GitHub | `http://localhost:5173/api/auth/github/callback` | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |
+
+Put the credentials in `backend/.env` and restart the backend. In production set `APP_ORIGIN` to the public HTTPS frontend origin and update both registered callbacks. If the browser accesses the backend separately, set `OAUTH_API_ORIGIN` to its public origin and register the callbacks there. Use same-site hosting for session cookies. For PostgreSQL deployments, run `python -m app.migrate` from the backend directory before starting the new version.
+
+Signing in with GitHub loads accessible repositories and stars into the dashboard. Select a repository to analyze its default branch and open the architecture graph. The GitHub OAuth App requests the `repo` scope for private repository access. Organization policies can limit which repositories appear. Google users can upload ZIPs and import public repositories. Signed-in analyses belong to the importing account. Guest analyses use the shared guest workspace, which also contains pre-login imports.
+
 ### 04 — Start the backend
 
 From the `backend/` directory:
@@ -630,7 +643,7 @@ The lightweight parser discovers supported ES module imports, re-exports, Common
 | Runtime call graph | Not implemented |
 | Dynamic module resolution | Limited |
 | Persistence | Local mode uses in-memory metadata; deployments can use PostgreSQL and private Vercel Blob storage |
-| Authentication | Not implemented |
+| Authentication | Google and GitHub OAuth with account-scoped repository access |
 | AI integration | Optional hosted Google service |
 | Dependency analysis | Primarily Python and JS/TS |
 
@@ -640,7 +653,7 @@ AI features may send selected repository context to Google's hosted AI service. 
 
 <h2 align="center">✦ ROADMAP</h2>
 
-- [ ] Authentication and user management.
+- [x] Google and GitHub sign-in.
 - [ ] Additional language analyzers.
 - [ ] More advanced dependency resolution.
 - [ ] Function-level relationship analysis.

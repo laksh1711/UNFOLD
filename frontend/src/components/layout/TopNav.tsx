@@ -1,7 +1,8 @@
-import { ArrowLeft, BookOpen, GitBranch, LayoutDashboard, MessageSquare, Network, Waypoints } from "lucide-react";
+import { ArrowLeft, BookOpen, GitBranch, LayoutDashboard, MessageSquare, Network } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAppStore } from "../../store/useAppStore";
 import { GuideButton } from "../guide/GuideSystem";
+import { ThemeToggle } from "../theme/ThemeToggle";
 
 export function TopNav({ repoId }: { repoId: string }) {
   const repo = useAppStore((s) => s.repo);
@@ -40,7 +41,7 @@ export function TopNav({ repoId }: { repoId: string }) {
           <ArrowLeft size={16} />
         </button>
         <div className="flex items-center gap-2">
-          <Waypoints size={16} className="text-accent" />
+          <img src="/unfold-logo.png" width="32" height="32" alt="" className="shrink-0" />
           <div className="min-w-0">
             <div className="truncate text-[13px] font-medium">{currentRepo?.name || "Repository"}</div>
             <div className="truncate font-mono text-[10px] text-subtle">
@@ -76,6 +77,7 @@ export function TopNav({ repoId }: { repoId: string }) {
           <MessageSquare size={14} />
           <span className="hidden sm:inline">Chat</span>
         </button>
+        <ThemeToggle />
         <GuideButton />
       </div>
     </header>

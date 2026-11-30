@@ -1,8 +1,10 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.middleware import UploadBodySizeLimitMiddleware
+from app.routes.auth import router as auth_router
+from app.sessions import check_origin, session
 from app.routes.ai import router as ai_router
 from app.routes.repositories import router as repo_router
 from app.store import store
@@ -20,8 +22,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(repo_router)
-app.include_router(ai_router)
+
+def check_repository_access(request: Request, response: Response, user=Depends(session)):
+    response.headers["Cache-Control"] = "private, no-store"
+    if request.headers.get("x-unfold-workspace") == "account" and not user:
+        raise HTTPException(401, "Your session expired. Sign in again before importing a repository.")
+    repo_id = request.path_params.get("repository_id")
+    if repo_id and not store.visible(repo_id, user["account"] if user else None):
+        raise HTTPException(404, "Repository not found.")
+
+
+guards = [Depends(check_origin), Depends(check_repository_access)]
+app.include_router(repo_router, dependencies=guards)
+app.include_router(ai_router, dependencies=guards)
+app.include_router(auth_router)
 
 
 @app.get("/api/health")

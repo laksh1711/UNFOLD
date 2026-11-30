@@ -42,7 +42,7 @@ export function AppShell() {
   }, [repoId, setRepo, setSelectedFile, setSelectedFileId]);
 
   return (
-    <div className="flex h-screen flex-col bg-bg">
+    <div className="flex h-[calc(100dvh-3.5rem)] flex-col bg-bg">
       <TopNav repoId={repoId} />
       <div className="relative flex min-h-0 flex-1">
         <main className="min-w-0 flex-1 overflow-hidden bg-bg">

@@ -7,17 +7,30 @@ const NODE_HEIGHT = 82;
 export function layoutGraph(nodes: Node[], edges: Edge[], rankdir: "TB" | "LR" = "LR") {
   const graph = new dagre.graphlib.Graph();
   graph.setDefaultEdgeLabel(() => ({}));
-  graph.setGraph({ rankdir, nodesep: 46, ranksep: 90, marginx: 40, marginy: 40 });
+  graph.setGraph({
+    rankdir,
+    ranker: "network-simplex",
+    nodesep: 36,
+    ranksep: 160,
+    edgesep: 25,
+    marginx: 48,
+    marginy: 48,
+  });
 
-  nodes.forEach((node) => {
+  const sortedNodes = [...nodes].sort((a, b) => a.id.localeCompare(b.id));
+  const sortedEdges = [...edges].sort((a, b) =>
+    `${a.source}->${a.target}`.localeCompare(`${b.source}->${b.target}`)
+  );
+
+  sortedNodes.forEach((node) => {
     graph.setNode(node.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
   });
-  edges.forEach((edge) => {
+  sortedEdges.forEach((edge) => {
     graph.setEdge(edge.source, edge.target);
   });
   dagre.layout(graph);
 
-  return nodes.map((node) => {
+  return sortedNodes.map((node) => {
     const position = graph.node(node.id);
     return {
       ...node,

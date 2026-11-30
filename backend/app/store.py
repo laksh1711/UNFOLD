@@ -150,11 +150,23 @@ class RepositoryStore:
             result = connection.execute("DELETE FROM repositories WHERE id = %s", (repo_id,))
             return result.rowcount > 0
 
-    def list(self) -> list[dict[str, Any]]:
+    def visible(self, repo_id: str, account: str | None) -> bool:
         pool = get_pool()
         if pool is None:
             with self._lock:
-                return [self._public_view(repo) for repo in self._repos.values()]
+                repo = self._repos.get(repo_id)
+                return repo is not None and repo.get("account_id") == account
+        with pool.connection() as connection:
+            return connection.execute(
+                "SELECT 1 FROM repository_metadata WHERE repository_id = %s AND data->>'account_id' IS NOT DISTINCT FROM %s",
+                (repo_id, account),
+            ).fetchone() is not None
+
+    def list(self, account: str | None = None) -> list[dict[str, Any]]:
+        pool = get_pool()
+        if pool is None:
+            with self._lock:
+                return [self._public_view(repo) for repo in self._repos.values() if repo.get("account_id") == account]
         with pool.connection() as connection:
             rows = connection.execute(
                 """
@@ -165,8 +177,9 @@ class RepositoryStore:
                        m.data->>'warning' AS warning
                 FROM repositories r
                 JOIN repository_metadata m ON m.repository_id = r.id
+                WHERE m.data->>'account_id' IS NOT DISTINCT FROM %s
                 ORDER BY r.created_at DESC
-                """
+                """, (account,)
             ).fetchall()
         return [self._public_view(dict(zip(_PUBLIC_COLUMNS, row))) for row in rows]
 

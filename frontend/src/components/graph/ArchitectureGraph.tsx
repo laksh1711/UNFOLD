@@ -3,17 +3,20 @@ import {
   BackgroundVariant,
   Controls,
   MiniMap,
+  Position,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
   useNodesState,
   useReactFlow,
+  useViewport,
   type Edge,
   type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Maximize2, MoreHorizontal, RotateCcw, Scan } from "lucide-react";
+import { useTheme } from "../../context/ThemeContext";
 import { useAppStore } from "../../store/useAppStore";
 import type { GraphPayload } from "../../types";
 import { FileNode } from "./FileNode";
@@ -39,12 +42,14 @@ export function ArchitectureGraph({
   const explorerOpen = useAppStore((s) => s.explorerOpen);
   const setSelectedFileId = useAppStore((s) => s.setSelectedFileId);
   const resetFilters = useAppStore((s) => s.resetFilters);
+  const { theme } = useTheme();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [showIsolated, setShowIsolated] = useState(false);
+  const [hideHubEdges, setHideHubEdges] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem(TYPE_FILTERS_COLLAPSED_KEY) === "true";
@@ -66,14 +71,19 @@ export function ArchitectureGraph({
     const nodes = graph.nodes.map((node) => ({
       ...node,
       type: "fileNode",
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
     })) as Node[];
     const edges = graph.edges.map((edge) => ({
       ...edge,
       animated: false,
-      type: "default",
-      style: { stroke: "var(--border)", strokeWidth: 1.1 },
+      type: "smoothstep",
+      pathOptions: { borderRadius: 6, offset: 20 },
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
     })) as Edge[];
-    const rankdir = layoutVersion % 2 === 0 ? "LR" : "TB";
+    const rankdir = "LR";
+    void layoutVersion;
     return { nodes: layoutGraph(nodes, edges, rankdir), edges };
   }, [graph, layoutVersion]);
 
@@ -94,6 +104,42 @@ export function ArchitectureGraph({
     return connected;
   }, [edges]);
 
+  // Identify high in-degree hub nodes (> 8 incoming edges, or top 3 if >= 3)
+  const hubNodeIds = useMemo(() => {
+    const inDegreeMap = new Map<string, number>();
+    for (const edge of graph.edges) {
+      inDegreeMap.set(edge.target, (inDegreeMap.get(edge.target) || 0) + 1);
+    }
+    const sorted = Array.from(inDegreeMap.entries()).sort((a, b) => b[1] - a[1]);
+    const highInDegree = sorted.filter(([, count]) => count > 8).map(([id]) => id);
+    const top3 = sorted.slice(0, 3).filter(([, count]) => count >= 3).map(([id]) => id);
+
+    return new Set<string>([...highInDegree, ...top3]);
+  }, [graph.edges]);
+
+  // Direct connections for selected node (memoized for O(1) checks without re-rendering on hover)
+  const directlyConnectedNodeIds = useMemo(() => {
+    if (!selectedFileId) return null;
+    const set = new Set<string>();
+    set.add(selectedFileId);
+    for (const edge of edges) {
+      if (edge.source === selectedFileId) set.add(edge.target);
+      else if (edge.target === selectedFileId) set.add(edge.source);
+    }
+    return set;
+  }, [edges, selectedFileId]);
+
+  const directlyConnectedEdgeIds = useMemo(() => {
+    if (!selectedFileId) return null;
+    const set = new Set<string>();
+    for (const edge of edges) {
+      if (edge.source === selectedFileId || edge.target === selectedFileId) {
+        set.add(edge.id);
+      }
+    }
+    return set;
+  }, [edges, selectedFileId]);
+
   const visibleIds = useMemo(() => {
     return new Set(
       laidOut.nodes
@@ -113,47 +159,55 @@ export function ArchitectureGraph({
       nodes
         .filter((node) => visibleIds.has(node.id))
         .map((node) => {
-          const related =
-            !selectedFileId ||
-            node.id === selectedFileId ||
-            edges.some(
-              (edge) =>
-                (edge.source === selectedFileId && edge.target === node.id) ||
-                (edge.target === selectedFileId && edge.source === node.id),
-            );
+          const isSelected = node.id === selectedFileId;
+          const isRelated = !directlyConnectedNodeIds || directlyConnectedNodeIds.has(node.id);
           return {
             ...node,
-            selected: node.id === selectedFileId,
-            style: { opacity: related ? 1 : 0.28, transition: "opacity 180ms ease" },
+            selected: isSelected,
+            style: {
+              opacity: isRelated ? 1 : 0.15,
+              transition: "opacity 180ms ease",
+            },
           };
         }),
-    [edges, nodes, selectedFileId, visibleIds],
+    [directlyConnectedNodeIds, nodes, selectedFileId, visibleIds],
   );
 
   const displayEdges = useMemo(
     () =>
       edges
-        .filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
+        .filter((edge) => {
+          if (!visibleIds.has(edge.source) || !visibleIds.has(edge.target)) {
+            return false;
+          }
+          if (hideHubEdges && hubNodeIds.has(edge.target)) {
+            if (selectedFileId !== edge.target && selectedFileId !== edge.source) {
+              return false;
+            }
+          }
+          return true;
+        })
         .map((edge) => {
-          const directlyConnected =
-            edge.source === selectedFileId || edge.target === selectedFileId;
-          const active = !selectedFileId || directlyConnected || edge.id === hoveredEdgeId;
-          const showLabel = directlyConnected || edge.id === hoveredEdgeId;
+          const isHovered = edge.id === hoveredEdgeId;
+          const isSelectedConnection = directlyConnectedEdgeIds?.has(edge.id) ?? false;
+          const isHighlighted = isHovered || isSelectedConnection;
+          const isDimmed = Boolean(selectedFileId) && !isSelectedConnection;
+
           return {
             ...edge,
             hidden: false,
+            type: "smoothstep",
+            pathOptions: { borderRadius: 6, offset: 20 },
+            zIndex: isHighlighted ? 20 : isDimmed ? 0 : 1,
             style: {
-              stroke: active ? "var(--accent)" : "var(--border)",
-              strokeWidth: active ? 1.7 : 1,
-              opacity: active ? 0.9 : 0.25,
+              stroke: isHighlighted ? "var(--edge-accent)" : "var(--edge-default)",
+              strokeWidth: isHighlighted ? 1.75 : 1,
+              opacity: isHighlighted ? 1 : isDimmed ? 0.15 : 0.6,
             },
-            label: showLabel ? edge.label || String(edge.data?.relationship || "imports") : undefined,
-            labelStyle: { fill: "var(--text-muted)", fontSize: 10 },
-            labelBgStyle: { fill: "var(--surface)", fillOpacity: 0.95 },
-            labelBgPadding: [4, 3] as [number, number],
+            label: undefined,
           };
         }),
-    [edges, hoveredEdgeId, selectedFileId, visibleIds],
+    [directlyConnectedEdgeIds, edges, hideHubEdges, hoveredEdgeId, hubNodeIds, selectedFileId, visibleIds],
   );
 
   const counts = useMemo(() => {
@@ -188,7 +242,7 @@ export function ArchitectureGraph({
 
   return (
     <ReactFlowProvider>
-    <div className="relative h-full min-h-[70vh] w-full bg-bg">
+    <div className="relative h-full min-h-[70vh] w-full bg-[var(--graph-bg)]">
       <ReactFlow
         nodes={displayNodes}
         edges={displayEdges}
@@ -201,9 +255,9 @@ export function ArchitectureGraph({
         fitView
         minZoom={0.2}
         maxZoom={1.6}
-        colorMode="light"
+        colorMode={theme}
       >
-        <Background variant={BackgroundVariant.Dots} color="var(--border)" gap={24} size={1} />
+        <Background variant={BackgroundVariant.Dots} color="var(--graph-dot)" gap={20} size={1.2} />
         <MiniMap
           nodeColor={(node) => {
             const category = String(node.data.category).toLowerCase();
@@ -224,7 +278,7 @@ export function ArchitectureGraph({
       <div className="pointer-events-none absolute inset-0 p-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-3">
-            <div className="pointer-events-auto relative w-[min(260px,calc(100vw-32px))]">
+            <div className="pointer-events-auto relative w-[min(260px,calc(100vw-32px))] rounded-card border border-border bg-surface/85 p-2.5 shadow-card backdrop-blur-md">
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -241,10 +295,10 @@ export function ArchitectureGraph({
                 }}
                 placeholder="Search nodes"
                 aria-label="Search graph files"
-                className="w-full rounded-control border border-border bg-surface px-3 py-2 font-mono text-[12px] text-text shadow-card outline-none placeholder:text-subtle focus:border-accent"
+                className="w-full rounded-pill border border-border bg-surface/90 px-3.5 py-1.5 font-mono text-[12px] text-text shadow-sm outline-none placeholder:text-subtle focus:border-accent"
               />
               {suggestions.length > 0 ? (
-                <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-control border border-border bg-surface shadow-card">
+                <div className="absolute z-10 mt-1 w-[calc(100%-1.25rem)] overflow-hidden rounded-card border border-border bg-surface/95 shadow-card backdrop-blur-md">
                   {suggestions.map((node) => (
                     <button
                       key={node.id}
@@ -267,17 +321,37 @@ export function ArchitectureGraph({
                   ))}
                 </div>
               ) : null}
-              <button
-                type="button"
-                aria-pressed={showIsolated}
-                onClick={() => setShowIsolated((current) => !current)}
-                className={`mt-2 flex items-center gap-2 rounded-control border px-2.5 py-1.5 text-[12px] shadow-card ${
-                  showIsolated ? "border-accent/30 bg-accent-soft text-accent" : "border-border bg-surface text-muted"
-                }`}
-              >
-                <span className={`h-3.5 w-3.5 rounded-control border ${showIsolated ? "border-accent bg-accent" : "border-subtle bg-surface"}`} />
-                Show isolated files
-              </button>
+              <div className="mt-2 flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={showIsolated}
+                  onClick={() => setShowIsolated((current) => !current)}
+                  className={`flex items-center gap-2 rounded-pill border px-3 py-1.5 text-[12px] shadow-sm transition-colors ${
+                    showIsolated ? "border-accent/30 bg-accent-soft text-accent" : "border-border bg-surface/80 text-muted hover:bg-surface"
+                  }`}
+                >
+                  <span className={`h-3 w-3 rounded-full border ${showIsolated ? "border-accent bg-accent" : "border-subtle bg-surface"}`} />
+                  Show isolated files
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={hideHubEdges}
+                  onClick={() => setHideHubEdges((current) => !current)}
+                  className={`flex items-center justify-between gap-2 rounded-pill border px-3 py-1.5 text-[12px] shadow-sm transition-colors ${
+                    hideHubEdges ? "border-accent/30 bg-accent-soft text-accent" : "border-border bg-surface/80 text-muted hover:bg-surface"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className={`h-3 w-3 rounded-full border ${hideHubEdges ? "border-accent bg-accent" : "border-subtle bg-surface"}`} />
+                    <span>Hide hub edges</span>
+                  </div>
+                  {hubNodeIds.size > 0 ? (
+                    <span className={`text-[10px] ${hideHubEdges ? "font-medium text-accent" : "text-subtle"}`}>
+                      {hideHubEdges ? `${hubNodeIds.size} hidden` : `${hubNodeIds.size} hubs`}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
             </div>
             <TypeFilters
               counts={counts}
@@ -290,6 +364,9 @@ export function ArchitectureGraph({
             focusNodeId={focusNodeId}
             onFocused={() => setFocusNodeId(null)}
             fitKey={`${repoId}:${graph.nodes.length}:${graph.nodes[0]?.id || ""}:${chatOpen || explorerOpen || selectedFileId ? "drawer" : "canvas"}`}
+            hideHubEdges={hideHubEdges}
+            onToggleHideHubEdges={() => setHideHubEdges((v) => !v)}
+            hubCount={hubNodeIds.size}
           />
         </div>
         <div className="absolute bottom-3 left-16 right-[220px] flex items-end justify-center gap-3">
@@ -297,7 +374,17 @@ export function ArchitectureGraph({
             stats={graph.stats}
             visibleNodes={displayNodes.length}
             visibleEdges={displayEdges.length}
-            scope={query ? `search: ${query}` : hidden.length ? "filtered" : showIsolated ? "all files" : "connected"}
+            scope={
+              query
+                ? `search: ${query}`
+                : hideHubEdges
+                  ? `hubs hidden (${hubNodeIds.size})`
+                  : hidden.length
+                    ? "filtered"
+                    : showIsolated
+                      ? "all files"
+                      : "connected"
+            }
           />
         </div>
       </div>
@@ -311,13 +398,22 @@ function GraphTools({
   focusNodeId,
   onFocused,
   fitKey,
+  hideHubEdges,
+  onToggleHideHubEdges,
+  hubCount,
 }: {
   onRegenerate: () => void;
   focusNodeId: string | null;
   onFocused: () => void;
   fitKey: string;
+  hideHubEdges: boolean;
+  onToggleHideHubEdges: () => void;
+  hubCount: number;
 }) {
   const { fitView, setCenter, getNodes } = useReactFlow();
+  const { zoom } = useViewport();
+  const zoomPct = Math.round(zoom * 100);
+
   useEffect(() => {
     const frame = requestAnimationFrame(() => fitView({ padding: 0.16, duration: 300 }));
     return () => cancelAnimationFrame(frame);
@@ -330,7 +426,7 @@ function GraphTools({
   }, [fitView, focusNodeId, onFocused]);
 
   return (
-    <div className="pointer-events-auto flex items-center gap-1 rounded-card border border-border bg-surface/95 p-1 shadow-card backdrop-blur">
+    <div className="pointer-events-auto flex items-center gap-1 rounded-pill border border-border bg-surface/85 p-1 shadow-card backdrop-blur-md">
       <Tool
         icon={<Scan size={14} />}
         label="Fit"
@@ -350,7 +446,38 @@ function GraphTools({
           });
         }}
       />
+      <span className="px-1.5 font-mono text-[11px] font-medium text-subtle" title="Current zoom level">
+        {zoomPct}%
+      </span>
       <Tool icon={<RotateCcw size={14} />} label="Regenerate" onClick={onRegenerate} />
+      <div className="mx-0.5 h-3.5 w-px bg-border" />
+      <button
+        type="button"
+        aria-pressed={hideHubEdges}
+        onClick={onToggleHideHubEdges}
+        title={
+          hideHubEdges
+            ? `Hub edges are hidden (${hubCount} files). Click to show all edges.`
+            : `Hide edges into ${hubCount} high in-degree hub files to reduce congestion.`
+        }
+        className={`flex items-center gap-1.5 rounded-pill px-2.5 py-1 text-[11px] transition-colors ${
+          hideHubEdges
+            ? "bg-accent-soft font-medium text-accent"
+            : "text-muted hover:bg-surface-muted hover:text-text"
+        }`}
+      >
+        <span
+          className={`h-2 w-2 rounded-full transition-colors ${
+            hideHubEdges ? "bg-accent" : "bg-subtle"
+          }`}
+        />
+        <span>Hide hub edges</span>
+        {hideHubEdges && hubCount > 0 ? (
+          <span className="rounded-pill bg-accent/15 px-1.5 py-0.2 text-[10px] font-medium text-accent">
+            {hubCount} {hubCount === 1 ? "hub file hidden" : "hub files hidden"}
+          </span>
+        ) : null}
+      </button>
       <Tool icon={<MoreHorizontal size={14} />} label="More" onClick={() => fitView({ padding: 0.3 })} />
     </div>
   );
@@ -359,10 +486,10 @@ function GraphTools({
 function Tool({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
   return (
     <button
-    type="button"
+      type="button"
       onClick={onClick}
-    title={label === "More" ? "Fit the graph with extra canvas padding" : `${label} graph view`}
-    className="flex items-center gap-1 rounded-control px-2 py-1.5 text-[11px] text-muted hover:bg-surface-muted hover:text-text"
+      title={label === "More" ? "Fit the graph with extra canvas padding" : `${label} graph view`}
+      className="flex items-center gap-1 rounded-pill px-2 py-1 text-[11px] text-muted hover:bg-surface-muted hover:text-text"
     >
       {icon}
       {label}

@@ -58,7 +58,7 @@ export function TypeFilters({
       >
         <aside
           inert={collapsed}
-          className={`w-[220px] overflow-y-auto rounded-card border border-border bg-surface/95 p-3 shadow-card backdrop-blur transition-transform duration-200 ease-in-out ${
+          className={`w-[220px] overflow-y-auto rounded-card border border-border bg-surface/85 p-3 shadow-card backdrop-blur-md transition-transform duration-200 ease-in-out ${
             collapsed ? "-translate-x-[232px]" : "translate-x-0"
           }`}
         >

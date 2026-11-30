@@ -1,10 +1,12 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
-import { UploadPage } from "./pages/UploadPage";
+import { AccountPage } from "./pages/AccountPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { SyllabusPage } from "./pages/SyllabusPage";
 import { LoadingSkeleton } from "./components/layout/LoadingSkeleton";
+
+import { PublicSearchBar, PublicSearchPage } from "./pages/PublicSearch";
 
 const RepositoriesPage = lazy(() =>
   import("./pages/RepositoriesPage").then((module) => ({ default: module.RepositoriesPage })),
@@ -15,8 +17,14 @@ const GraphPage = lazy(() =>
 
 export default function App() {
   return (
+    <>
+    <PublicSearchBar />
     <Routes>
-      <Route path="/" element={<UploadPage />} />
+      <Route path="/search" element={<PublicSearchPage />} />
+      <Route path="/" element={<AccountPage />} />
+      <Route path="/login" element={<AccountPage />} />
+      <Route path="/dashboard" element={<AccountPage />} />
+      <Route path="/import" element={<AccountPage />} />
       <Route path="/repositories" element={<Suspense fallback={<LoadingView />}><RepositoriesPage /></Suspense>} />
       <Route path="/r/:repoId" element={<AppShell />}>
         <Route index element={<Navigate to="graph" replace />} />
@@ -26,6 +34,7 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }
 

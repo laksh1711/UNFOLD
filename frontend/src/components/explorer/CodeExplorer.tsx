@@ -1,11 +1,13 @@
-import Editor from "@monaco-editor/react";
+import Editor, { type Monaco } from "@monaco-editor/react";
 import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../services/api";
+import { useTheme } from "../../context/ThemeContext";
 import { useAppStore } from "../../store/useAppStore";
 import type { FileRecord, TreeNode } from "../../types";
 
 export function CodeExplorer({ repoId }: { repoId: string }) {
+  const { theme } = useTheme();
   const setExplorerOpen = useAppStore((s) => s.setExplorerOpen);
   const selectedFileId = useAppStore((s) => s.selectedFileId);
   const setSelectedFileId = useAppStore((s) => s.setSelectedFileId);
@@ -60,6 +62,25 @@ export function CodeExplorer({ repoId }: { repoId: string }) {
   }, [files, query]);
   const contentFile = files.find((file) => file.id === contentFileId);
 
+  function handleBeforeMount(monaco: Monaco) {
+    monaco.editor.defineTheme("unfold-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [],
+      colors: {
+        "editor.background": "#161B22",
+        "editor.foreground": "#E6EDF3",
+        "editor.lineHighlightBackground": "#1C2128",
+        "editorLineNumber.foreground": "#7D8590",
+        "editorLineNumber.activeForeground": "#E6EDF3",
+        "editorIndentGuide.background": "#30363D",
+        "editorIndentGuide.activeBackground": "#7D8590",
+        "editor.selectionBackground": "#26354a",
+        "editorCursor.foreground": "#8B7BFF",
+      },
+    });
+  }
+
   return (
     <div className="flex min-h-0 flex-1 bg-surface">
       <div className="flex w-[38%] min-w-[120px] max-w-[190px] shrink-0 flex-col border-r border-border">
@@ -106,10 +127,17 @@ export function CodeExplorer({ repoId }: { repoId: string }) {
         <div className="min-h-0 flex-1">
           <Editor
             height="100%"
-            theme="vs"
+            theme={theme === "dark" ? "unfold-dark" : "vs"}
+            beforeMount={handleBeforeMount}
             language={languageFor(selectedFile?.extension || "")}
             value={contentFileId === selectedFileId ? content : ""}
-            options={{ readOnly: true, minimap: { enabled: false }, fontSize: 12, scrollBeyondLastLine: false }}
+            options={{
+              readOnly: true,
+              minimap: { enabled: false },
+              fontSize: 12,
+              scrollBeyondLastLine: false,
+              theme: theme === "dark" ? "unfold-dark" : "vs",
+            }}
           />
         </div>
       </div>
