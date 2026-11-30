@@ -12,10 +12,21 @@ export function PublicSearchBar() {
     <form key={query} role="search" className="flex w-full max-w-3xl items-center gap-2 rounded-control border border-border px-3" onSubmit={event => {
       event.preventDefault();
       const value = String(new FormData(event.currentTarget).get("query") ?? "").trim();
+      if (/^\/profile(?:\s|$)/i.test(value)) {
+        const username = value.replace(/^\/profile\s*/i, "").replace(/^@/, "");
+        if (!/^[a-z\d]+(?:-[a-z\d]+)*$/i.test(username) || username.length > 39) {
+          const input = event.currentTarget.elements.namedItem("query") as HTMLInputElement;
+          input.setCustomValidity("Enter a GitHub username, for example /profile octocat.");
+          input.reportValidity();
+          return;
+        }
+        navigate(`/profile/${username}`);
+        return;
+      }
       if (value) navigate("/search?" + new URLSearchParams({ q: value }));
     }}>
       <Search size={16} className="text-muted" />
-      <input name="query" type="search" defaultValue={query} required maxLength={240} aria-label="Search public GitHub repositories" placeholder="Search public GitHub repositories" className="min-w-0 flex-1 py-2 text-sm text-text outline-none placeholder:text-subtle" />
+      <input name="query" type="search" defaultValue={query} required maxLength={240} onInput={event => event.currentTarget.setCustomValidity("")} aria-label="Search repositories or open a GitHub profile with /profile username" placeholder="Search repositories or type /profile username" className="min-w-0 flex-1 py-2 text-sm text-text outline-none placeholder:text-subtle" />
       <button className="text-sm font-medium text-accent">Search</button>
     </form>
     <ThemeToggle />

@@ -418,7 +418,7 @@ flowchart TB
   <sub>Core processing is driven by static code analysis. Optional AI requests use relevant repository context and Google's hosted Gemma model. Solid arrows represent the primary processing flow; optional AI processing is a separate, supplementary path.</sub>
 </div>
 
-
+<sub>Solid connections represent the primary processing flow. Dashed connections represent optional AI processing.</sub>
 
 ---
 
@@ -692,6 +692,8 @@ No license has currently been selected for this repository. Usage and redistribu
 
 <div align="center">
 
+<sub>© UNFOLD — Making complex codebases easier to understand.</sub>
+
 <a name="contributors"></a>
 <h2>✦ THE PEOPLE BEHIND UNFOLD</h2>
 
@@ -756,6 +758,20 @@ No license has currently been selected for this repository. Usage and redistribu
 
 <br/>
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:090A0D,50:191A22,100:292A35&height=140&section=footer" width="100%" alt="UNFOLD footer"/>
+<img src="https://img.shields.io/badge/3_CONTRIBUTORS-1_SHARED_VISION-A78BFA?style=for-the-badge&labelColor=101116" alt="3 Contributors"/>
+
+<br/><br/>
+
+<h3>BUILT TOGETHER. UNFOLDED TO THE WORLD.</h3>
+
+<p><i>Every connection matters. Every contribution unfolds something new.</i></p>
+
+<br/>
+
+<a href="https://github.com/Adihtya/UNFOLD">
+  <img src="https://img.shields.io/badge/EXPLORE_UNFOLD-A78BFA?style=for-the-badge&logo=github&logoColor=white&labelColor=101116" alt="Explore UNFOLD"/>
+</a>
 
 </div>
+
+<!-- ================= END CONTRIBUTORS ================= -->

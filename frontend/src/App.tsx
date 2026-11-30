@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
+import { ProfilePage } from "./pages/ProfilePage";
 import { AccountPage } from "./pages/AccountPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { SyllabusPage } from "./pages/SyllabusPage";
@@ -20,6 +21,7 @@ export default function App() {
     <>
     <PublicSearchBar />
     <Routes>
+      <Route path="/profile/:username" element={<ProfilePage />} />
       <Route path="/search" element={<PublicSearchPage />} />
       <Route path="/" element={<AccountPage />} />
       <Route path="/login" element={<AccountPage />} />
