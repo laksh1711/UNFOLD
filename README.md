@@ -684,7 +684,7 @@ Open a pull request with a clear explanation of your changes.
 
 <h2 align="center">✦ LICENSE</h2>
 
-No license has currently been selected for this repository. Usage and redistribution permissions should not be assumed until a license is added.
+UNFOLD is licensed under the [Apache License 2.0](LICENSE).
 
 ---
 
