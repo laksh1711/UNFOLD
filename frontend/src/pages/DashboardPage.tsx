@@ -39,8 +39,7 @@ export function DashboardPage() {
     setBusy(true);
     setError("");
     try {
-      const result = await api.summarizeRepo(repoId);
-      setSummary(result.summary);
+      await api.summarizeRepo(repoId, setSummary);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not generate repository summary.");
     } finally {

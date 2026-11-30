@@ -18,6 +18,7 @@ export interface Repository {
   status: string;
   stage: AnalysisStage | string;
   stage_label?: string;
+  graph_version?: string | null;
   error?: string | null;
   language?: string | null;
   file_count: number;

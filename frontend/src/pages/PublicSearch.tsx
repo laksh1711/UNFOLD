@@ -65,7 +65,7 @@ function SearchResults() {
       try {
         const repo = await api.getRepo(id);
         if (!active) return;
-        if (repo.status === "ready") return navigate(`/r/${id}/graph`, { replace: true });
+        if (repo.status === "ready" || repo.stage === "preparing_sources") return navigate(`/r/${id}/graph`, { replace: true });
         if (repo.status === "failed") throw new Error(repo.error || "Analysis failed.");
         setStatus(repo.stage_label || "Analyzing repository…");
         timer = setTimeout(() => void poll(id), 1000);

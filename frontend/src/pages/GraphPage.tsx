@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookOpen, FolderTree, Network } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { ArchitectureGraph } from "../components/graph/ArchitectureGraph";
@@ -15,15 +15,25 @@ export function GraphPage() {
   const [graph, setGraph] = useState<GraphPayload | null>(null);
   const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState("");
-  const requestKey = `${repoId}:${mode}`;
+  const cache = useRef(new Map<string, GraphPayload>());
+  const version = useAppStore((state) => state.repo?.graph_version);
+  const requestKey = `${repoId}:${version ?? "original"}:${mode}`;
   const loading = loadedKey !== requestKey;
 
   useEffect(() => {
+    const cached = cache.current.get(requestKey);
+    if (cached) {
+      setGraph(cached);
+      setError("");
+      setLoadedKey(requestKey);
+      return;
+    }
     let active = true;
     api
       .graph(repoId, mode)
       .then((result) => {
         if (active) {
+          cache.current.set(requestKey, result);
           setGraph(result);
           setError("");
         }

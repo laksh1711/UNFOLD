@@ -77,7 +77,7 @@ class RepositoryStore:
                 repo.update(changes)
                 return dict(repo)
 
-        core_changes = {key: value for key, value in changes.items() if key in CORE_FIELDS - {"id", "created_at"}}
+        core_changes = {key: value for key, value in changes.items() if key in CORE_FIELDS - {"id", "created_at", "analysis"}}
         metadata_changes = {
             key: value for key, value in changes.items() if key not in CORE_FIELDS and key != "created_at"
         }
@@ -264,6 +264,7 @@ class RepositoryStore:
             "created_at": repo["created_at"],
             "status": repo["status"],
             "stage": repo.get("stage"),
+            "graph_version": repo.get("graph_version"),
             "error": repo.get("error"),
             "language": repo.get("language"),
             "file_count": repo.get("file_count", 0),

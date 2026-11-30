@@ -56,7 +56,7 @@ export function UploadPage({ user }: { user?: Account }) {
         const repo = await api.getRepo(active.id);
         if (!running) return;
         setActive(repo);
-        if (repo.status === "ready") {
+        if (repo.status === "ready" || repo.stage === "preparing_sources") {
           clearInterval(timer);
           navigate(`/r/${repo.id}/graph`);
         }
@@ -248,7 +248,7 @@ export function UploadPage({ user }: { user?: Account }) {
               recent.map((repo) => (
                 <button
                   key={repo.id}
-                  onClick={() => navigate(repo.status === "ready" ? `/r/${repo.id}/graph` : "/")}
+                  onClick={() => navigate((repo.status === "ready" || repo.stage === "preparing_sources") ? `/r/${repo.id}/graph` : "/")}
                   className="rounded-card border border-border bg-surface p-4 text-left shadow-card transition-colors hover:border-accent/40"
                 >
                   <div className="text-sm font-medium text-text">{repo.name}</div>

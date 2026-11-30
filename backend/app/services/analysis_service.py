@@ -57,8 +57,12 @@ def run_analysis(repo_id: str) -> None:
             scanned = scan_repository(root)
             store.update(repo_id, stage="detecting_imports")
             analysis = build_analysis(scanned["files"], scanned["tree"], root)
-            store.update(repo_id, stage="identifying_entry_points")
-            store.update(repo_id, stage="building_graph")
+            store.update(
+                repo_id,
+                stage="preparing_sources",
+                graph_version=new_id(),
+                analysis={"graph": analysis["graph"], "overview": analysis["overview"]},
+            )
             syllabus = build_syllabus(analysis)
             analysis["syllabus"] = syllabus
             languages = analysis.get("languages") or {}
@@ -69,6 +73,7 @@ def run_analysis(repo_id: str) -> None:
             store.update(
                 repo_id,
                 status="ready",
+                repo_summary=None,
                 stage="ready",
                 analysis=analysis,
                 file_count=len(analysis["files"]),

@@ -140,10 +140,32 @@ export const api = {
     json<{ id: string; completed: boolean }>(
       fetchApi(apiUrl(`/api/repositories/${id}/syllabus/${sectionId}/toggle`), { method: "POST" }),
     ),
-  summarizeRepo: (id: string) =>
-    json<{ summary: string; cached: boolean; model: string }>(
-      fetchApi(apiUrl(`/api/repositories/${id}/summarize`), { method: "POST" }),
-    ),
+  summarizeRepo: async (id: string, onText: (text: string) => void) => {
+    const response = await fetchApi(apiUrl(`/api/repositories/${id}/summarize?stream=true`), { method: "POST" });
+    if (!response.ok) await json(response);
+    if (!response.body) throw new Error("Summary stream unavailable.");
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    let summary = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) throw new Error("Summary stream ended early. Please retry.");
+        buffer += value;
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          const event = JSON.parse(line);
+          if (event.error) throw new Error(event.error);
+          if (event.done) return;
+          summary += event.text;
+          onText(summary);
+        }
+      }
+    } finally {
+      await reader.cancel();
+    }
+  },
   summarizeFile: (id: string, fileId: string) =>
     json<{ summary: string }>(fetchApi(apiUrl(`/api/repositories/${id}/files/${fileId}/summarize`), { method: "POST" })),
   impact: (id: string, fileId: string) =>

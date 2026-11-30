@@ -62,7 +62,7 @@ export function RepositoriesPage() {
               <div className="flex gap-2 text-[12px]">
                 <button
                   className="text-accent hover:underline"
-                  onClick={() => repo.status === "ready" && navigate(`/r/${repo.id}/graph`)}
+                  onClick={() => (repo.status === "ready" || repo.stage === "preparing_sources") && navigate(`/r/${repo.id}/graph`)}
                 >
                   Open
                 </button>

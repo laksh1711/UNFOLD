@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, Outlet, useParams } from "react-router-dom";
+import { Link, Outlet, useLocation, useParams } from "react-router-dom";
 import { api } from "../../services/api";
 import { useAppStore } from "../../store/useAppStore";
 import { TopNav } from "./TopNav";
@@ -10,6 +10,9 @@ const RepositoryDrawer = lazy(() =>
 
 export function AppShell() {
   const { repoId = "" } = useParams();
+  const repository = useAppStore((s) => s.repo);
+  const repo = repository?.id === repoId ? repository : null;
+  const graphPage = useLocation().pathname.endsWith("/graph");
   const setRepo = useAppStore((s) => s.setRepo);
   const setSelectedFile = useAppStore((s) => s.setSelectedFile);
   const setSelectedFileId = useAppStore((s) => s.setSelectedFileId);
@@ -24,19 +27,24 @@ export function AppShell() {
   useEffect(() => {
     if (!repoId) return;
     let active = true;
-    api.getRepo(repoId)
+    let timer: ReturnType<typeof setTimeout>;
+    setSelectedFile(null);
+    setSelectedFileId(null);
+    const refresh = () => api.getRepo(repoId)
       .then((repo) => {
         if (!active) return;
-        setSelectedFile(null);
-        setSelectedFileId(null);
         setRepo(repo);
+        if (repo.status === "failed") setLoadError({ repoId, message: repo.error || "Analysis failed." });
+        else if (repo.status !== "ready") timer = setTimeout(refresh, 700);
       })
       .catch((reason: unknown) => {
         if (!active) return;
         const message = reason instanceof Error ? reason.message : "Could not load repository.";
         setLoadError({ repoId, message });
       });
+    void refresh();
     return () => {
+      clearTimeout(timer);
       active = false;
     };
   }, [repoId, setRepo, setSelectedFile, setSelectedFileId]);
@@ -55,10 +63,11 @@ export function AppShell() {
                 </Link>
               </div>
             </div>
-          ) : <Outlet />}
+          ) : repo?.status === "ready" || (graphPage && repo?.stage === "preparing_sources") ? <Outlet /> : <p className="p-4 text-sm text-muted">Loading repository…</p>}
         </main>
         <Suspense fallback={null}>
-          {drawerOpen ? <RepositoryDrawer repoId={repoId} onKeepOpen={() => setDrawerVisible(true)} onClose={() => setDrawerVisible(false)} /> : null}
+          {drawerOpen && repo?.status !== "ready" && !error ? <p className="p-4 text-sm text-muted">Preparing source files…</p> : null}
+          {drawerOpen && repo?.status === "ready" ? <RepositoryDrawer repoId={repoId} onKeepOpen={() => setDrawerVisible(true)} onClose={() => setDrawerVisible(false)} /> : null}
         </Suspense>
       </div>
     </div>

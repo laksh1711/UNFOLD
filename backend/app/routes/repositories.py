@@ -41,6 +41,7 @@ STAGE_LABELS = {
     "building_graph": "Building architecture graph",
     "generating_summaries": "Generating AI summaries",
     "ready": "Ready",
+    "preparing_sources": "Preparing source files",
     "failed": "Failed",
 }
 
@@ -265,7 +266,7 @@ async def analysis(repository_id: str):
 
 @router.get("/{repository_id}/graph")
 async def graph(repository_id: str, mode: str = "files"):
-    data = _require_ready(repository_id)
+    data = _require_ready(repository_id, allow_graph=True)
     if mode == "overview":
         return data["overview"]
     return data["graph"]
@@ -359,11 +360,12 @@ async def toggle_syllabus(repository_id: str, section_id: str):
     return {"id": section_id, "completed": progress[section_id]}
 
 
-def _require_ready(repository_id: str) -> dict:
+def _require_ready(repository_id: str, allow_graph: bool = False) -> dict:
     repo = store.get(repository_id)
     if not repo:
         raise HTTPException(404, "Repository not found.")
-    if repo["status"] != "ready" or not repo.get("analysis"):
+    graph_available = allow_graph and repo.get("stage") == "preparing_sources"
+    if (repo["status"] != "ready" and not graph_available) or not repo.get("analysis"):
         raise HTTPException(409, f"Repository is not ready ({repo.get('stage')}).")
     return repo["analysis"]
 

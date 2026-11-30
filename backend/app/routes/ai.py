@@ -23,9 +23,9 @@ FILE_SUMMARY_SOURCE_CHARS = 4_000
 
 
 @router.post("/{repository_id}/summarize")
-async def summarize_repo(repository_id: str):
+async def summarize_repo(repository_id: str, stream: bool = False):
     repo = _ready(repository_id)
-    if repo.get("repo_summary"):
+    if repo.get("repo_summary") and not stream:
         return {"summary": repo["repo_summary"], "cached": True, "model": settings.gemma_model}
     analysis = repo["analysis"]
     prompt = (
@@ -34,6 +34,22 @@ async def summarize_repo(repository_id: str):
         "Use only this context:\n\n"
         f"{architecture_brief(analysis)}"
     )
+    if stream:
+        def events():
+            try:
+                cached = repo.get("repo_summary")
+                chunks = []
+                for chunk in ([cached] if cached else stream_generate(prompt)):
+                    chunks.append(chunk)
+                    yield json.dumps({"text": chunk}) + "\n"
+                if not cached:
+                    store.update(repository_id, repo_summary="".join(chunks))
+                yield json.dumps({"done": True}) + "\n"
+            except Exception as exc:
+                yield json.dumps({"error": stream_error_message(exc)}) + "\n"
+
+        return StreamingResponse(events(), media_type="application/x-ndjson")
+
     text = generate(prompt)
     store.update(repository_id, repo_summary=text, stage="ready")
     return {"summary": text, "cached": False, "model": settings.gemma_model}
