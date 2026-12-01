@@ -8,7 +8,7 @@ interface AppState {
   chatOpen: boolean;
   explorerOpen: boolean;
   hiddenCategories: string[];
-  graphMode: "files" | "overview";
+  graphMode: "files" | "overview" | "symbols";
   conversations: Record<string, ChatMessage[]>;
   setRepo: (repo: Repository | null) => void;
   setSelectedFileId: (id: string | null) => void;
@@ -17,7 +17,7 @@ interface AppState {
   setExplorerOpen: (open: boolean) => void;
   toggleCategory: (category: string) => void;
   resetFilters: () => void;
-  setGraphMode: (mode: "files" | "overview") => void;
+  setGraphMode: (mode: "files" | "overview" | "symbols") => void;
   setConversation: (repoId: string, messages: ChatMessage[]) => void;
   clearConversation: (repoId: string) => void;
 }

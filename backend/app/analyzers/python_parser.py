@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +72,7 @@ def parse_python(path: str, source: str) -> dict[str, Any]:
         "inheritance": inheritance,
         "has_main_guard": has_main_guard,
         "parse_error": parse_error,
+        "symbol_info": python_symbols(tree),
         "source_path": path,
     }
 
@@ -115,3 +117,49 @@ def _existing_python(candidate: Path, path_index: dict[str, str]) -> str | None:
         if option in path_index:
             return option
     return None
+
+
+DEFINITIONS = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def python_symbols(tree):
+    declarations = []
+    references = []
+    imports = {}
+
+    def visit(node, scope="", owner="", receiver=""):
+        if isinstance(node, DEFINITIONS):
+            name = f"{scope}.{node.name}" if scope else node.name
+            is_class = isinstance(node, ast.ClassDef)
+            kind = "class" if is_class else "method" if scope and scope == owner else "function"
+            declarations.append((name, kind, node.lineno))
+            if scope:
+                references.append((scope, "contains", name, True))
+            if is_class:
+                for base in node.bases:
+                    references.append((name, "extends", ast.unparse(base), False))
+            args = [] if is_class else node.args.posonlyargs + node.args.args
+            receiver = args[0].arg if kind == "method" and args and not any(
+                isinstance(d, ast.Name) and d.id == "staticmethod" for d in node.decorator_list
+            ) else ""
+            for child in node.body:
+                visit(child, name, name if is_class else owner, receiver)
+            return
+        if not scope and isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                imports[alias.asname or alias.name] = ("." * node.level + (node.module or ""), alias.name)
+        elif not scope and isinstance(node, ast.Import):
+            for alias in node.names:
+                imports[alias.asname or alias.name] = (alias.name, "")
+        elif scope and isinstance(node, ast.Call):
+            target = node.func
+            if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name) and target.value.id == receiver:
+                references.append((scope, "calls", f"{owner}.{target.attr}", True))
+            elif isinstance(target, (ast.Name, ast.Attribute)):
+                references.append((scope, "calls", ast.unparse(target), False))
+        if not isinstance(node, ast.Lambda):
+            for child in ast.iter_child_nodes(node):
+                visit(child, scope, owner, receiver)
+
+    visit(tree)
+    return declarations, references, imports

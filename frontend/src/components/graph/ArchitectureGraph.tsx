@@ -37,7 +37,10 @@ export function ArchitectureGraph({
   onModuleSelect: (fileId: string) => void;
 }) {
   const hidden = useAppStore((s) => s.hiddenCategories);
-  const selectedFileId = useAppStore((s) => s.selectedFileId);
+  const fileSelection = useAppStore((s) => s.selectedFileId);
+  const [symbolId, setSymbolId] = useState<string | null>(null);
+  const symbols = useAppStore((s) => s.graphMode === "symbols");
+  const selectedFileId = symbols ? (fileSelection ? symbolId : null) : fileSelection;
   const chatOpen = useAppStore((s) => s.chatOpen);
   const explorerOpen = useAppStore((s) => s.explorerOpen);
   const setSelectedFileId = useAppStore((s) => s.setSelectedFileId);
@@ -48,7 +51,7 @@ export function ArchitectureGraph({
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
-  const [showIsolated, setShowIsolated] = useState(false);
+  const [showIsolated, setShowIsolated] = useState(symbols);
   const [hideHubEdges, setHideHubEdges] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(() => {
     try {
@@ -204,10 +207,10 @@ export function ArchitectureGraph({
               strokeWidth: isHighlighted ? 1.75 : 1,
               opacity: isHighlighted ? 1 : isDimmed ? 0.15 : 0.6,
             },
-            label: undefined,
+            label: symbols ? edge.label : undefined,
           };
         }),
-    [directlyConnectedEdgeIds, edges, hideHubEdges, hoveredEdgeId, hubNodeIds, selectedFileId, visibleIds],
+    [symbols, directlyConnectedEdgeIds, edges, hideHubEdges, hoveredEdgeId, hubNodeIds, selectedFileId, visibleIds],
   );
 
   const counts = useMemo(() => {
@@ -233,7 +236,8 @@ export function ArchitectureGraph({
       if (node.data.isModule && Array.isArray(fileIds) && typeof fileIds[0] === "string") {
         onModuleSelect(fileIds[0]);
       } else {
-        setSelectedFileId(node.id);
+        if (typeof node.data.fileId === "string") setSymbolId(node.id);
+        setSelectedFileId(typeof node.data.fileId === "string" ? node.data.fileId : node.id);
         setFocusNodeId(node.id);
       }
     },
@@ -288,7 +292,8 @@ export function ArchitectureGraph({
                     const match = suggestions[0];
                     if (match) {
                       resetFilters();
-                      setSelectedFileId(match.id);
+                      if (typeof match.data.fileId === "string") setSymbolId(match.id);
+                      setSelectedFileId(typeof match.data.fileId === "string" ? match.data.fileId : match.id);
                       setFocusNodeId(match.id);
                     }
                   }
@@ -309,7 +314,8 @@ export function ArchitectureGraph({
                         if (node.data.isModule && Array.isArray(fileIds) && typeof fileIds[0] === "string") {
                           onModuleSelect(fileIds[0]);
                         } else {
-                          setSelectedFileId(node.id);
+                          if (typeof node.data.fileId === "string") setSymbolId(node.id);
+                          setSelectedFileId(typeof node.data.fileId === "string" ? node.data.fileId : node.id);
                           setFocusNodeId(node.id);
                         }
                         setSearch(String(node.data.name));

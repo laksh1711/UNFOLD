@@ -267,6 +267,10 @@ async def analysis(repository_id: str):
 @router.get("/{repository_id}/graph")
 async def graph(repository_id: str, mode: str = "files"):
     data = _require_ready(repository_id, allow_graph=True)
+    if mode == "symbols":
+        if "symbol_graph" not in data:
+            raise HTTPException(409, "Reanalyze this repository to generate its function and class graph.")
+        return data["symbol_graph"]
     if mode == "overview":
         return data["overview"]
     return data["graph"]

@@ -61,7 +61,7 @@ def run_analysis(repo_id: str) -> None:
                 repo_id,
                 stage="preparing_sources",
                 graph_version=new_id(),
-                analysis={"graph": analysis["graph"], "overview": analysis["overview"]},
+                analysis={"graph": analysis["graph"], "overview": analysis["overview"], "symbol_graph": analysis["symbol_graph"]},
             )
             syllabus = build_syllabus(analysis)
             analysis["syllabus"] = syllabus

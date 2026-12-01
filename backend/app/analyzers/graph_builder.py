@@ -49,6 +49,9 @@ STDLIB_HINTS = {
 }
 
 
+from .symbol_graph import build_symbol_graph
+
+
 def build_analysis(
     files: list[dict[str, Any]],
     tree: dict[str, Any],
@@ -243,6 +246,7 @@ def build_analysis(
             },
         },
         "overview": overview,
+        "symbol_graph": build_symbol_graph(files, parsed, path_index),
         "entry_points": entry_points,
         "categories": dict(categories),
         "languages": tech["languages"],

@@ -59,7 +59,7 @@ export function GraphPage() {
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2">
         <div>
           <h1 className="text-[13px] font-semibold text-text">Architecture</h1>
-          <p className="text-[12px] text-muted">Explore statically detected repository relationships.</p>
+          <p className="text-[12px] text-muted">{mode === "symbols" ? "Python functions, classes and methods · calls, containment and inheritance" : "Explore statically detected repository relationships."}</p>
         </div>
         <div className="flex items-center gap-1 rounded-control border border-border bg-surface-muted p-1">
           <ModeButton active={mode === "files"} onClick={() => {
@@ -68,6 +68,10 @@ export function GraphPage() {
           }} icon={<Network size={13} />}>
             File graph
           </ModeButton>
+          <ModeButton active={mode === "symbols"} onClick={() => {
+            setSelectedFileId(null);
+            setMode("symbols");
+          }} icon={<Network size={13} />}>Functions &amp; classes</ModeButton>
           <ModeButton active={mode === "overview"} onClick={() => {
             setSelectedFileId(null);
             setMode("overview");
@@ -89,7 +93,9 @@ export function GraphPage() {
               <p className="mt-2 text-xs text-muted">Check that the backend is running and this repository is analyzed.</p>
             </div>
           </div>
-        ) : graph ? (
+        ) : !loading && mode === "symbols" && graph?.nodes.length === 0 ? (
+          <p className="p-6 text-sm text-muted">No Python functions or classes found in this repository.</p>
+        ) : graph && !loading ? (
           <>
             <ArchitectureGraph repoId={repoId} graph={graph} onModuleSelect={openModule} />
             {mode === "overview" ? (

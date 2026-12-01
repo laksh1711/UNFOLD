@@ -31,7 +31,7 @@ export function FileNode({ data, selected }: NodeProps) {
         </span>
       </div>
       <div className="mt-1 truncate text-[11px] text-muted">
-        {node.linesOfCode} LOC · {node.dependencyCount} internal imports
+        {node.fileId ? node.path : `${node.linesOfCode} LOC · ${node.dependencyCount} internal imports`}
       </div>
       <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-0" />
     </div>

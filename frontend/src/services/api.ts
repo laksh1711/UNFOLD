@@ -128,7 +128,7 @@ export const api = {
       }),
     ),
   analysis: (id: string) => json<AnalysisOverview>(fetchApi(apiUrl(`/api/repositories/${id}/analysis`))),
-  graph: (id: string, mode: "files" | "overview" = "files") =>
+  graph: (id: string, mode: "files" | "overview" | "symbols" = "files") =>
     json<GraphPayload>(fetchApi(apiUrl(`/api/repositories/${id}/graph?mode=${mode}`))),
   files: (id: string) =>
     json<{ tree: TreeNode; files: FileRecord[] }>(fetchApi(apiUrl(`/api/repositories/${id}/files`))),
