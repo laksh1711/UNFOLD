@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../services/api";
 import type { Repository } from "../types";
 import { ThemeToggle } from "../components/theme/ThemeToggle";
@@ -9,6 +9,10 @@ export function RepositoriesPage() {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   const navigate = useNavigate();
+
+  const [params, setParams] = useSearchParams();
+  const savedOnly = params.get("view") === "saved";
+  const visible = savedOnly ? repos.filter((repo) => repo.saved) : repos;
 
   const refresh = async () => {
     try {
@@ -39,7 +43,6 @@ export function RepositoriesPage() {
         <div className="mb-6 flex items-center justify-between">
           <div>
             <h1 className="flex items-center gap-2 text-xl font-semibold text-text"><img src="/unfold-logo.png" width="32" height="32" alt="Unfold" className="shrink-0" />Repositories</h1>
-            <p className="text-sm text-muted">Session-local analyzed archives.</p>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
@@ -48,9 +51,13 @@ export function RepositoriesPage() {
             </button>
           </div>
         </div>
+        <div className="mb-4 flex gap-4 text-sm">
+          <button aria-pressed={!savedOnly} className={!savedOnly ? "text-accent" : "text-muted"} onClick={() => setParams({})}>All repositories</button>
+          <button aria-pressed={savedOnly} className={savedOnly ? "text-accent" : "text-muted"} onClick={() => setParams({view: "saved"})}>Saved projects</button>
+        </div>
         {error ? <p role="alert" className="mb-3 text-[12px] text-danger">{error}</p> : null}
         <div className="space-y-2">
-          {repos.map((repo) => (
+          {visible.map((repo) => (
             <div key={repo.id} className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-3 shadow-card">
               <div>
                 <div className="font-medium text-text">{repo.name}</div>
@@ -103,9 +110,9 @@ export function RepositoriesPage() {
               </div>
             </div>
           ))}
-          {!repos.length && !error ? (
+          {!visible.length && !error ? (
             <div className="rounded-card border border-border bg-surface p-5 text-[13px] text-muted shadow-card">
-              No repositories yet. Upload a ZIP archive or load the HelixBoard demo.
+              {savedOnly ? "Open an analyzed repository and choose Save project to find it here." : "No repositories yet. Upload a ZIP archive or load the HelixBoard demo."}
             </div>
           ) : null}
         </div>

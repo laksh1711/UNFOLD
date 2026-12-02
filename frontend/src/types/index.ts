@@ -11,6 +11,7 @@ export type AnalysisStage =
   | "failed";
 
 export interface Repository {
+  saved?: boolean;
   id: string;
   name: string;
   owner: string;

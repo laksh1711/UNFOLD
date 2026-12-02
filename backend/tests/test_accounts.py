@@ -1,5 +1,8 @@
+import os
 import unittest
 from http.cookies import SimpleCookie
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
 
@@ -14,8 +17,23 @@ from app.store import store
 
 class AccountTests(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        storage_dir = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(settings, "storage_dir", Path(storage_dir)))
         self.enterContext(patch.object(settings, "database_url", ""))
+        self.client = TestClient(app)
+
+    def test_local_session_persists_across_requests(self):
+        value = sessions.issue("github:5", "Tester", "private-token")
+        self.client.cookies.set(sessions.COOKIE, value)
+
+        response = self.client.get("/api/auth/session")
+
+        self.assertEqual(response.json(), {"user": {"name": "Tester", "provider": "github"}})
+        if os.name == "posix":
+            import stat
+
+            mode = stat.S_IMODE((settings.storage_dir / "sessions.sqlite3").stat().st_mode)
+            self.assertEqual(mode, 0o600)
 
     def test_provider_callbacks_create_and_revoke_sessions(self):
         for provider, identity in [("google", {"sub": "42"}), ("github", {"id": 42})]:
@@ -67,30 +85,27 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(get.call_args.kwargs["params"]["page"], 2)
 
     def test_selected_private_repo_reaches_graph(self):
-        from tempfile import TemporaryDirectory
-        from pathlib import Path
         from zipfile import ZipFile
 
         def archive(owner, repository, ref, destination, token):
-            self.assertEqual((owner, repository, ref, token), ("octo", "example", "main", "private-token"))
+            self.assertEqual((owner, repository, ref, token), ("octo", "example", "HEAD", "private-token"))
             with ZipFile(destination, "w") as zipped:
                 zipped.writestr("example-main/main.py", "import helper\n")
                 zipped.writestr("example-main/helper.py", "value = 1\n")
 
-        value = sessions.issue("github:4", "Tester", "private-token")
-        self.addCleanup(sessions.revoke, value)
-        self.client.cookies.set(sessions.COOKIE, value)
         with TemporaryDirectory() as tmp, patch.object(settings, "storage_dir", Path(tmp)), patch(
-            "app.services.github_service._get_repository_metadata", return_value={"default_branch": "main"}
-        ) as metadata, patch("app.services.github_service._download_archive", side_effect=archive):
+            "app.services.github_service._download_archive", side_effect=archive
+        ):
+            value = sessions.issue("github:4", "Tester", "private-token")
+            self.client.cookies.set(sessions.COOKIE, value)
             response = self.client.post("/api/repositories/import-github", json={"url": "https://github.com/octo/example"})
             self.assertEqual(response.status_code, 200)
             repo_id = response.json()["id"]
             self.addCleanup(store.delete, repo_id)
-            metadata.assert_called_once_with("octo", "example", "private-token")
             graph = self.client.get(f"/api/repositories/{repo_id}/graph")
             self.assertEqual(graph.status_code, 200)
             self.assertTrue(graph.json()["edges"])
+            sessions.revoke(value)
 
     def test_expired_account_workspace_cannot_create_guest_import(self):
         response = self.client.post("/api/repositories/sample", headers={"X-Unfold-Workspace": "account"})

@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import settings
 from app.sessions import session
 from app.models.schemas import BlobUploadRequest, GitHubImportRequest, ImpactRequest
-from app.services.analysis_service import create_repository, get_analysis, run_analysis
+from app.services.analysis_service import create_repository, get_analysis, package_counts, run_analysis
 from app.services.blob_storage import (
     BlobArchiveTooLargeError,
     delete_blob_paths,
@@ -208,6 +208,18 @@ async def get_repository(repository_id: str):
     return repo
 
 
+@router.put("/{repository_id}/saved")
+def save_repository(repository_id: str, user=Depends(session)):
+    repo = store.get(repository_id)
+    if not repo or repo.get("account_id") != (user["account"] if user else None):
+        raise HTTPException(404, "Repository not found.")
+    if repo["status"] != "ready":
+        raise HTTPException(409, "Wait for analysis to finish before saving.")
+    if not store.update(repository_id, saved=True):
+        raise HTTPException(404, "Repository not found.")
+    return {"saved": True}
+
+
 @router.delete("/{repository_id}")
 async def delete_repository(repository_id: str):
     repo = store.get(repository_id)
@@ -262,6 +274,19 @@ async def analysis(repository_id: str):
         "file_count": len(data.get("files") or []),
         "repo_summary": store.get(repository_id).get("repo_summary"),
     }
+
+
+@router.get("/{repository_id}/packages")
+def repository_packages(repository_id: str):
+    repo = store.public(repository_id)
+    if not repo:
+        raise HTTPException(404, "Repository not found.")
+    if repo["status"] != "ready" and repo["stage"] != "preparing_sources":
+        raise HTTPException(409, "Repository analysis is not ready.")
+    counts = store.stored_package_counts(repository_id)
+    if counts is None:
+        counts = package_counts(_require_ready(repository_id, allow_graph=True)["graph"]["nodes"])
+    return counts
 
 
 @router.get("/{repository_id}/graph")

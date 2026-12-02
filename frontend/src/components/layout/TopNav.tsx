@@ -1,4 +1,6 @@
-import { ArrowLeft, BookOpen, GitBranch, LayoutDashboard, MessageSquare, Network } from "lucide-react";
+import { useState } from "react";
+import { api } from "../../services/api";
+import { Bookmark, ArrowLeft, BookOpen, GitBranch, LayoutDashboard, MessageSquare, Network } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAppStore } from "../../store/useAppStore";
 import { GuideButton } from "../guide/GuideSystem";
@@ -10,6 +12,9 @@ export function TopNav({ repoId }: { repoId: string }) {
   const setChatOpen = useAppStore((s) => s.setChatOpen);
   const setExplorerOpen = useAppStore((s) => s.setExplorerOpen);
   const navigate = useNavigate();
+
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const tab = (to: string, label: string, Icon: typeof Network) => (
     <NavLink
@@ -56,6 +61,30 @@ export function TopNav({ repoId }: { repoId: string }) {
         {tab(`/r/${repoId}/graph`, "Graph", Network)}
       </nav>
       <div className="flex items-center gap-2">
+        {currentRepo?.status === "ready" && <button
+          type="button"
+          title={currentRepo.saved ? "Project saved" : "Save project"}
+          aria-label={currentRepo.saved ? "Project saved" : "Save project"}
+          disabled={saving || currentRepo.saved}
+          className="flex items-center gap-1 rounded-control px-2 py-1.5 text-[13px] text-accent"
+          onClick={async () => {
+            setSaving(true);
+            setSaveError("");
+            try {
+              await api.saveRepo(repoId);
+              const state = useAppStore.getState();
+              if (state.repo?.id === repoId) state.setRepo({ ...state.repo, saved: true });
+            } catch (error) {
+              setSaveError(error instanceof Error ? error.message : "Could not save project.");
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          <Bookmark size={14} fill={currentRepo.saved ? "currentColor" : "none"} />
+          <span className="hidden sm:inline">{currentRepo.saved ? "Saved" : saving ? "Saving…" : "Save project"}</span>
+        </button>}
+        {saveError && <span role="alert" className="text-xs text-danger">{saveError}</span>}
         <NavLink
           to="/repositories"
           aria-label="Repositories"

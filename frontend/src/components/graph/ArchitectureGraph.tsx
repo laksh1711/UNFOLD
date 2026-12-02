@@ -51,7 +51,9 @@ export function ArchitectureGraph({
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
-  const [showIsolated, setShowIsolated] = useState(symbols);
+  const [includeIsolated, setShowIsolated] = useState(symbols);
+  const noInternalEdges = graph.edges.length === 0;
+  const showIsolated = includeIsolated || noInternalEdges;
   const [hideHubEdges, setHideHubEdges] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(() => {
     try {
@@ -256,8 +258,9 @@ export function ArchitectureGraph({
         onEdgeMouseEnter={(_, edge) => setHoveredEdgeId(edge.id)}
         onEdgeMouseLeave={() => setHoveredEdgeId(null)}
         nodeTypes={nodeTypes}
-        fitView
-        minZoom={0.2}
+        fitView={graph.nodes.length <= 500}
+        onlyRenderVisibleElements={graph.nodes.length > 500}
+        minZoom={0.01}
         maxZoom={1.6}
         colorMode={theme}
       >
@@ -330,6 +333,7 @@ export function ArchitectureGraph({
               <div className="mt-2 flex flex-col gap-1.5">
                 <button
                   type="button"
+                  disabled={noInternalEdges}
                   aria-pressed={showIsolated}
                   onClick={() => setShowIsolated((current) => !current)}
                   className={`flex items-center gap-2 rounded-pill border px-3 py-1.5 text-[12px] shadow-sm transition-colors ${
@@ -337,7 +341,7 @@ export function ArchitectureGraph({
                   }`}
                 >
                   <span className={`h-3 w-3 rounded-full border ${showIsolated ? "border-accent bg-accent" : "border-subtle bg-surface"}`} />
-                  Show isolated files
+                  {noInternalEdges && !symbols ? "No internal dependencies detected" : "Show isolated files"}
                 </button>
                 <button
                   type="button"
@@ -369,7 +373,7 @@ export function ArchitectureGraph({
             onRegenerate={() => setLayoutVersion((v) => v + 1)}
             focusNodeId={focusNodeId}
             onFocused={() => setFocusNodeId(null)}
-            fitKey={`${repoId}:${graph.nodes.length}:${graph.nodes[0]?.id || ""}:${chatOpen || explorerOpen || selectedFileId ? "drawer" : "canvas"}`}
+            fitKey={`${repoId}:${visibleIds.size}:${graph.nodes.length}:${graph.nodes[0]?.id || ""}:${chatOpen || explorerOpen || selectedFileId ? "drawer" : "canvas"}`}
             hideHubEdges={hideHubEdges}
             onToggleHideHubEdges={() => setHideHubEdges((v) => !v)}
             hubCount={hubNodeIds.size}
@@ -419,11 +423,19 @@ function GraphTools({
   const { fitView, setCenter, getNodes } = useReactFlow();
   const { zoom } = useViewport();
   const zoomPct = Math.round(zoom * 100);
+  const centerOnNode = useCallback(() => {
+    const visible = getNodes();
+    const node = visible[Math.floor(visible.length / 2)];
+    if (node) void setCenter(node.position.x + 110, node.position.y + 41, { zoom: 0.85 });
+  }, [getNodes, setCenter]);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => fitView({ padding: 0.16, duration: 300 }));
+    const frame = requestAnimationFrame(() => {
+      if (getNodes().length > 500) centerOnNode();
+      else void fitView({ padding: 0.16, duration: 300 });
+    });
     return () => cancelAnimationFrame(frame);
-  }, [fitKey, fitView]);
+  }, [fitKey, fitView, getNodes, centerOnNode]);
 
   useEffect(() => {
     if (!focusNodeId) return;
@@ -441,16 +453,7 @@ function GraphTools({
       <Tool
         icon={<Maximize2 size={14} />}
         label="Center"
-        onClick={() => {
-          const nodes = getNodes();
-          if (!nodes.length) return;
-          const xs = nodes.map((n) => n.position.x);
-          const ys = nodes.map((n) => n.position.y);
-          setCenter((Math.min(...xs) + Math.max(...xs)) / 2 + 110, (Math.min(...ys) + Math.max(...ys)) / 2 + 41, {
-            zoom: 0.85,
-            duration: 300,
-          });
-        }}
+        onClick={centerOnNode}
       />
       <span className="px-1.5 font-mono text-[11px] font-medium text-subtle" title="Current zoom level">
         {zoomPct}%

@@ -46,6 +46,23 @@ def create_repository(name: str, extract_dir: Path, owner: str = "local", repo_i
     return repo
 
 
+def package_counts(nodes: list[dict]) -> dict[str, int]:
+    manifests = {"package.json", "pyproject.toml", "Cargo.toml", "go.mod", "pom.xml"}
+    roots = {n["data"]["path"].rpartition("/")[0] for n in nodes if n["data"]["name"] in manifests}
+    counts: dict[str, int] = {}
+    directory_groups: dict[str, str] = {}
+    for node in nodes:
+        directory = node["data"]["path"].rpartition("/")[0]
+        if directory not in directory_groups:
+            root = directory
+            while root and root not in roots:
+                root = root.rpartition("/")[0]
+            directory_groups[directory] = root or directory.partition("/")[0] or "."
+        group = directory_groups[directory]
+        counts[group] = counts.get(group, 0) + 1
+    return counts
+
+
 def run_analysis(repo_id: str) -> None:
     with _analysis_slots:
         repo = store.get(repo_id)
@@ -60,6 +77,8 @@ def run_analysis(repo_id: str) -> None:
             store.update(
                 repo_id,
                 stage="preparing_sources",
+                analyzed_files=sum(1 for file in analysis["files"] if file.get("analyzed")),
+                package_counts=package_counts(analysis["graph"]["nodes"]),
                 graph_version=new_id(),
                 analysis={"graph": analysis["graph"], "overview": analysis["overview"], "symbol_graph": analysis["symbol_graph"]},
             )

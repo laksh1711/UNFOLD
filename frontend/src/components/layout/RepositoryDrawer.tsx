@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { FileCode2, MessageSquare, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { ChatPanel } from "../chat/ChatPanel";
@@ -6,13 +7,18 @@ import { NodeDetails } from "../graph/NodeDetails";
 
 export function RepositoryDrawer({
   repoId,
+  width,
+  onResize,
   onKeepOpen,
   onClose,
 }: {
   repoId: string;
+  width: number;
+  onResize: (width: number) => void;
   onKeepOpen: () => void;
   onClose: () => void;
 }) {
+  const dragStart = useRef<{ pointerX: number; width: number } | null>(null);
   const chatOpen = useAppStore((state) => state.chatOpen);
   const explorerOpen = useAppStore((state) => state.explorerOpen);
   const setChatOpen = useAppStore((state) => state.setChatOpen);
@@ -28,7 +34,46 @@ export function RepositoryDrawer({
   }
 
   return (
-    <aside className="absolute inset-0 z-30 flex min-h-0 w-full flex-col border-l border-border bg-surface shadow-card md:static md:z-auto md:h-full md:w-[min(420px,40vw)] md:min-w-[320px] md:shrink-0">
+    <aside
+      style={{ "--repository-drawer-width": `${width}px` } as React.CSSProperties}
+      className="absolute inset-0 z-30 flex min-h-0 w-full flex-col border-l border-border bg-surface shadow-card md:relative md:z-auto md:h-full md:w-[var(--repository-drawer-width)] md:min-w-[320px] md:max-w-[calc(100%_-_320px)] md:shrink-0"
+    >
+      <div
+        role="separator"
+        aria-label="Resize repository panel"
+        aria-orientation="vertical"
+        aria-valuemin={320}
+        aria-valuenow={Math.round(width)}
+        tabIndex={0}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          dragStart.current = { pointerX: event.clientX, width };
+        }}
+        onPointerMove={(event) => {
+          if (dragStart.current) {
+            onResize(dragStart.current.width + dragStart.current.pointerX - event.clientX);
+          }
+        }}
+        onPointerUp={() => {
+          dragStart.current = null;
+        }}
+        onPointerCancel={() => {
+          dragStart.current = null;
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            onResize(width + 24);
+          } else if (event.key === "ArrowRight") {
+            event.preventDefault();
+            onResize(width - 24);
+          }
+        }}
+        className="group absolute inset-y-0 -left-1 z-10 hidden w-2 cursor-col-resize touch-none md:block"
+      >
+        <span className="absolute inset-y-0 left-1/2 w-px bg-border group-hover:bg-accent group-focus-visible:bg-accent" />
+      </div>
       <header className="shrink-0 border-b border-border bg-surface px-3 pt-3">
         <div className="mb-3 flex items-center justify-between">
           <div className="text-[13px] font-semibold text-text">Repository panel</div>

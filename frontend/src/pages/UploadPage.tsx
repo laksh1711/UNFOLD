@@ -141,6 +141,8 @@ export function UploadPage({ user }: { user?: Account }) {
             }}>Sign out</button> : <Link className="text-sm text-accent hover:underline" to="/login">Sign in</Link>}
           </div>
         </div>
+        {importingGithub && <p role="status" className="mb-3 text-sm text-muted">Starting GitHub import…</p>}
+        {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
         {user?.provider === "github" && <GitHubLibrary select={selectRepository} busy={importingGithub || (!!active && active.status !== "failed" && active.status !== "ready")} />}
         <motion.div
           onDragOver={(e) => {
@@ -205,7 +207,6 @@ export function UploadPage({ user }: { user?: Account }) {
             {user?.provider === "github" ? "Public and authorized private repositories" : "Public GitHub repositories"} · {maxUploadMb === null ? "upload limit set by backend" : `max ${maxUploadMb} MB archive`}
           </p>
           {progress !== null && !active ? <p className="mt-3 text-xs text-muted">Uploading {progress}%</p> : null}
-          {error ? <p role="alert" className="mt-3 text-sm text-danger">{error}</p> : null}
         </motion.div>
 
         {active ? (
@@ -235,9 +236,10 @@ export function UploadPage({ user }: { user?: Account }) {
         <section className="mt-10">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[12px] font-medium uppercase tracking-wider text-subtle">Recent repositories</h2>
+            <div className="flex gap-4"><button type="button" onClick={() => navigate("/repositories?view=saved")} className="text-[13px] text-accent hover:underline">Saved projects</button>
             <button type="button" onClick={() => navigate("/repositories")} className="text-[13px] text-accent hover:underline">
               View all
-            </button>
+            </button></div>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             {recent.length === 0 ? (

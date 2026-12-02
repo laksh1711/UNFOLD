@@ -549,7 +549,7 @@ The backend reads `backend/.env`. The settings in `backend/.env.example` include
 GEMINI_API_KEY=your_google_ai_api_key
 ```
 
-For local development, leave `DATABASE_URL` empty to use in-memory repository state and local source files.
+For local development, leave `DATABASE_URL` empty to use SQLite-backed repository and login-session state under `backend/storage`, alongside local source files. The session database contains OAuth tokens and is restricted to the current OS user. If the backend restarts after source extraction, analysis resumes automatically; imports interrupted before extraction finishes are marked failed and can be retried.
 
 ### Google and GitHub sign-in
 

@@ -116,15 +116,13 @@ def import_github_repository(
         return
     extract_dir = Path(repo["extract_dir"])
     store.update(repository_id, status="analyzing", stage="fetching", error=None)
-    phase = "repository metadata lookup"
+    phase = "archive download"
     try:
-        metadata = _get_repository_metadata(owner, repository, token)
-        ref = metadata.get("default_branch")
+        # GitHub resolves HEAD to the repository's default branch.
+        ref = "HEAD"
         if ref_path:
             phase = "branch or tag lookup"
             ref = _resolve_ref(owner, repository, ref_path, token)
-        if not isinstance(ref, str) or not ref:
-            raise GitHubImportError("GitHub did not report a default branch for this repository.")
 
         phase = "archive download"
         with tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b") as archive:
@@ -173,6 +171,7 @@ def import_github_repository(
             remove_tree(extract_dir.parent)
             return
 
+        store.update(repository_id, status="analyzing", stage="scanning", error=None)
         phase = "static analysis and graph generation"
         run_analysis(repository_id)
         result = store.get(repository_id)
@@ -210,16 +209,6 @@ def import_github_repository(
             extract_dir,
             f"{phase.capitalize()} failed. Check the backend logs for details.",
         )
-
-
-def _get_repository_metadata(owner: str, repository: str, token: str = "") -> dict:
-    url = f"https://api.github.com/repos/{quote(owner)}/{quote(repository)}"
-    metadata = _github_api_json(url, token=token)
-    if metadata is None:
-        raise GitHubImportError(
-            "GitHub repository not found or private/inaccessible. Check repository access."
-        )
-    return metadata
 
 
 def _resolve_ref(owner: str, repository: str, ref_path: tuple[str, ...], token: str = "") -> str:

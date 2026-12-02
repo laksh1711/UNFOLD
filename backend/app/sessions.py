@@ -1,7 +1,9 @@
 import hashlib
+import os
 import secrets
+import sqlite3
 import time
-from threading import Lock
+from contextlib import closing
 
 from fastapi import HTTPException, Request
 
@@ -10,12 +12,31 @@ from app.database import get_pool
 
 COOKIE = "unfold_session"
 LIFETIME = 8 * 60 * 60
-_local = {}
-_lock = Lock()
 
 
 def _key(value):
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _local_connection():
+    path = settings.storage_dir / "sessions.sqlite3"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    os.close(descriptor)
+    os.chmod(path, 0o600)
+    connection = sqlite3.connect(path, timeout=5)
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS login_sessions (
+            id TEXT PRIMARY KEY,
+            account TEXT NOT NULL,
+            name TEXT NOT NULL,
+            token TEXT NOT NULL,
+            expires INTEGER NOT NULL
+        )
+        """
+    )
+    return connection
 
 
 def issue(account, name, token):
@@ -24,10 +45,12 @@ def issue(account, name, token):
     expires = int(time.time()) + LIFETIME
     pool = get_pool()
     if pool is None:
-        with _lock:
-            for expired in [k for k, row in _local.items() if row[3] <= time.time()]:
-                del _local[expired]
-            _local[key] = (account, name, token, expires)
+        with closing(_local_connection()) as conn, conn:
+            conn.execute("DELETE FROM login_sessions WHERE expires <= ?", (int(time.time()),))
+            conn.execute(
+                "INSERT INTO login_sessions (id, account, name, token, expires) VALUES (?, ?, ?, ?, ?)",
+                (key, account, name, token, expires),
+            )
     else:
         with pool.connection() as conn:
             conn.execute("DELETE FROM login_sessions WHERE expires <= %s", (int(time.time()),))
@@ -42,8 +65,8 @@ def revoke(value):
     key = _key(value)
     pool = get_pool()
     if pool is None:
-        with _lock:
-            _local.pop(key, None)
+        with closing(_local_connection()) as conn, conn:
+            conn.execute("DELETE FROM login_sessions WHERE id = ?", (key,))
     else:
         with pool.connection() as conn:
             conn.execute("DELETE FROM login_sessions WHERE id = %s", (key,))
@@ -56,8 +79,14 @@ def session(request: Request):
     key = _key(value)
     pool = get_pool()
     if pool is None:
-        with _lock:
-            row = _local.get(key)
+        with closing(_local_connection()) as conn, conn:
+            row = conn.execute(
+                "SELECT account, name, token, expires FROM login_sessions WHERE id = ?",
+                (key,),
+            ).fetchone()
+            if row and row[3] <= time.time():
+                conn.execute("DELETE FROM login_sessions WHERE id = ?", (key,))
+                row = None
     else:
         with pool.connection() as conn:
             row = conn.execute("SELECT account, name, token, expires FROM login_sessions WHERE id = %s", (key,)).fetchone()

@@ -31,7 +31,7 @@ export const useAppStore = create<AppState>((set) => ({
   hiddenCategories: [],
   graphMode: "files",
   conversations: {},
-  setRepo: (repo) => set({ repo }),
+  setRepo: (repo) => set(state => ({ repo, graphMode: state.repo?.id === repo?.id && !((state.repo?.analyzed_files ?? 0) <= 500 && (repo?.analyzed_files ?? 0) > 500) ? state.graphMode : (repo?.analyzed_files ?? 0) > 500 ? "overview" : "files" })),
   setSelectedFileId: (selectedFileId) => set({ selectedFileId }),
   setSelectedFile: (selectedFile) => set({ selectedFile }),
   setChatOpen: (chatOpen) => set({ chatOpen }),

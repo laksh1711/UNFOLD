@@ -69,6 +69,7 @@ export const api = {
     json<{ items: GitHubRepo[]; next: number | null }>(fetchApi(apiUrl(`/api/auth/github/repositories?kind=${kind}&page=${page}`), { signal })),
   health: () =>
     json<{ gemma_configured: boolean; model: string; max_upload_mb: number }>(fetchApi(apiUrl("/api/health"))),
+  saveRepo: (id: string) => json<{ saved: boolean }>(fetchApi(apiUrl(`/api/repositories/${id}/saved`), { method: "PUT" })),
   listRepos: () => json<Repository[]>(fetchApi(apiUrl("/api/repositories"))),
   getRepo: (id: string) => json<Repository>(fetchApi(apiUrl(`/api/repositories/${id}`))),
   deleteRepo: (id: string) =>
@@ -128,6 +129,7 @@ export const api = {
       }),
     ),
   analysis: (id: string) => json<AnalysisOverview>(fetchApi(apiUrl(`/api/repositories/${id}/analysis`))),
+  packages: (id: string) => json<Record<string, number>>(fetchApi(apiUrl(`/api/repositories/${id}/packages`))),
   graph: (id: string, mode: "files" | "overview" | "symbols" = "files") =>
     json<GraphPayload>(fetchApi(apiUrl(`/api/repositories/${id}/graph?mode=${mode}`))),
   files: (id: string) =>

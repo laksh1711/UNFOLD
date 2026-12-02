@@ -1,15 +1,38 @@
+import logging
+from contextlib import asynccontextmanager
+from threading import Thread
+
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.middleware import UploadBodySizeLimitMiddleware
+from app.services.analysis_service import run_analysis
 from app.routes.auth import router as auth_router
 from app.sessions import check_origin, session
 from app.routes.ai import router as ai_router
 from app.routes.repositories import router as repo_router
 from app.store import store
 
-app = FastAPI(title="Unfold", version="0.1.0")
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    resumed, interrupted = store.recover_local()
+    for repo_id in interrupted:
+        logger.warning("Repository import %s was interrupted before source extraction finished", repo_id)
+    for repo_id in resumed:
+        Thread(
+            target=run_analysis,
+            args=(repo_id,),
+            name=f"resume-analysis-{repo_id}",
+            daemon=True,
+        ).start()
+    yield
+
+
+app = FastAPI(title="Unfold", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     UploadBodySizeLimitMiddleware,
     max_body_bytes=settings.max_request_body_bytes,
@@ -38,6 +61,7 @@ app.include_router(ai_router, dependencies=guards)
 app.include_router(auth_router)
 
 
+@app.get("/health", include_in_schema=False)
 @app.get("/api/health")
 async def health():
     try:
@@ -51,5 +75,5 @@ async def health():
         "max_upload_mb": settings.max_upload_mb,
         "max_file_size_mb": settings.max_file_size_mb,
         "max_files": settings.max_files,
-        "persistence": "postgresql" if settings.database_url else "local-only",
+        "persistence": "postgresql" if settings.database_url else "sqlite",
     }

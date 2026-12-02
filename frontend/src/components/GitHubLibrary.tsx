@@ -42,9 +42,7 @@ export function GitHubLibrary({ select, busy }: { select: (url: string) => void;
   const [kind, setKind] = useState<Kind>("owned");
   const [query, setQuery] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const owned = useRepositories("owned", attempt);
-  const starred = useRepositories("starred", attempt);
-  const { repos, loading, error } = kind === "owned" ? owned : starred;
+  const { repos, loading, error } = useRepositories(kind, attempt);
   const filtered = repos.filter(repo => repo.full_name.toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="mb-6 rounded-card border border-border bg-surface p-5 shadow-card">
     <h2 className="mb-4 text-xl font-semibold">GitHub repositories</h2>
